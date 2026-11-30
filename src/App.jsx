@@ -1,12 +1,21 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { supabase } from "./lib/supabase.js";
 
-const sessions = [
-  ["12:00", "SIANG", 8], ["13:00", "SIANG", 5], ["14:00", "SIANG", 12],
-  ["15:00", "SIANG", 3], ["16:00", "SIANG", 0], ["19:00", "MALAM", 9],
-  ["20:00", "MALAM", 6], ["21:00", "MALAM", 12], ["22:00", "MALAM", 2],
-  ["23:00", "MALAM", 0], ["00:00", "MALAM", 0]
-];
+function SessionCard({ session }) {
+  const teams = Number(session.reserved_teams || 0);
+  const maxTeams = Number(session.max_teams || 12);
+  const status = session.display_status || "CLOSED";
+  const full = status === "FULL SLOT" || teams >= maxTeams;
+  const time = new Intl.DateTimeFormat("id-ID",{hour:"2-digit",minute:"2-digit",timeZone:"Asia/Jakarta"}).format(new Date(session.starts_at));
+  const period = Number(time.slice(0,2)) < 6 || Number(time.slice(0,2)) >= 19 ? "MALAM" : "SIANG";
+  const statusClass = full ? "full" : status === "OPEN" ? "open" : "closed";
+  return <article className="session-card">
+    <div className="session-top"><span className="session-period">{period}</span><span className={"status " + statusClass}>{status}</span></div>
+    <div className="session-time">{time}</div>
+    <div className="capacity"><div className="capacity-label"><span>Slot terisi</span><b>{teams}/{maxTeams}</b></div><div className="track"><span style={{ width: (teams / maxTeams * 100) + "%" }} /></div></div>
+    <button className="btn btn-small btn-primary" disabled={!(!full && status === "OPEN")} onClick={() => alert("Form pendaftaran akan dihubungkan pada tahap berikutnya.")}>{full ? "Slot Penuh" : status === "OPEN" ? "Daftar Tim" : "Belum Dibuka"}</button>
+  </article>;
+}
 
 function Brand() {
   return <div className="brand"><span className="brand-mark">S</span><span><b>SWEBE PORTAL</b></span></div>;
@@ -18,17 +27,6 @@ function Header({ onLogin, onNavigate }) {
     <nav className="portal-nav"><a href="#jadwal">SESI FT 5K</a><button type="button" onClick={() => onNavigate("offline")}>INFO OFFLINE BYL</button><button type="button" onClick={() => onNavigate("komunitas")}>GRUB KOMUNITAS</button><button type="button" onClick={() => onNavigate("shop")}>SWEBE SHOP</button><a href="#tentang">TENTANG</a></nav>
     <button className="btn btn-outline" onClick={onLogin}>Masuk / Daftar</button>
   </div></header>;
-}
-
-function SessionCard({ session }) {
-  const [time, period, teams] = session;
-  const full = teams >= 12;
-  return <article className="session-card">
-    <div className="session-top"><span className="session-period">{period}</span><span className={full ? "status full" : "status open"}>{full ? "FULL SLOT" : "OPEN"}</span></div>
-    <div className="session-time">{time}</div>
-    <div className="capacity"><div className="capacity-label"><span>Slot terisi</span><b>{teams}/12</b></div><div className="track"><span style={{ width: (teams / 12 * 100) + "%" }} /></div></div>
-    <button className="btn btn-small btn-primary" disabled={full} onClick={() => alert("Form pendaftaran akan dihubungkan pada tahap berikutnya.")}>{full ? "Slot Penuh" : "Daftar Tim"}</button>
-  </article>;
 }
 
 function LoginModal({ onClose, onAuthenticated }) {
@@ -208,7 +206,25 @@ export default function App() {
   const [newPassword, setNewPassword] = useState("");
   const [recoveryMessage, setRecoveryMessage] = useState("");
   const [staffAccount, setStaffAccount] = useState(null);
+  const [publicSessions, setPublicSessions] = useState([]);
+  const [publicSessionsLoading, setPublicSessionsLoading] = useState(true);
+  const [publicSessionsError, setPublicSessionsError] = useState("");
   const openPanel = (panel) => setActivePanel(panel);
+  useEffect(() => {
+    let alive = true;
+    const loadSessions = async () => {
+      try {
+        const response = await fetch("/api/public/sessions",{cache:"no-store"});
+        const result = await response.json();
+        if (!response.ok || !result.ok) throw new Error(result.error || "Gagal memuat jadwal.");
+        if (alive) { setPublicSessions(result.sessions || []); setPublicSessionsError(""); }
+      } catch (error) { if (alive) setPublicSessionsError(error.message || "Gagal memuat jadwal."); }
+      finally { if (alive) setPublicSessionsLoading(false); }
+    };
+    loadSessions();
+    const timer = setInterval(loadSessions,30000);
+    return () => { alive = false; clearInterval(timer); };
+  }, []);
 
   useEffect(() => {
     const { data: listener } = supabase.auth.onAuthStateChange((event) => {
@@ -266,7 +282,7 @@ export default function App() {
         <div className="hero-art"><div className="orbit orbit-one" /><div className="orbit orbit-two" /><div className="hero-emblem"><span>FT</span><b>SWEBE</b><small>FAST TOUR ARENA</small></div><div className="floating-tag tag-top">⚡ FAST TOUR 5K</div><div className="floating-tag tag-bottom">✦ PLAY • FIGHT • WIN</div></div>
       </div></section>
       <section className="schedule section" id="jadwal"><div className="container"><div className="section-heading"><div><div className="eyebrow">SESI HARIAN · FT 5K</div><h2>Pilih <span>sesimu.</span></h2><p className="muted">Pilih waktu bertanding yang tersedia. Setiap sesi dibatasi maksimal 12 tim.</p></div><div className="live-time"><span className="pulse" /> WAKTU WIB <b>{clock}</b><small>{operationalDate}</small></div></div>
-        <div className="schedule-meta"><span><i className="pulse" /> PENDAFTARAN FT 5K</span><b>Rp5.000 <small>/ tim</small></b><span className="schedule-limit">MAKS. 12 TIM / SESI</span></div><div className="session-grid">{sessions.map(s => <SessionCard key={s[0]} session={s} />)}</div><p className="demo-note">Informasi slot pada tampilan ini masih berupa contoh. Jumlah peserta dan status sesi akan tersambung ke database saat integrasi Supabase selesai.</p>
+        <div className="schedule-meta"><span><i className="pulse" /> PENDAFTARAN FT 5K</span><b>Rp5.000 <small>/ tim</small></b><span className="schedule-limit">MAKS. 12 TIM / SESI</span></div><div className="session-grid">{publicSessions.map(s => <SessionCard key={s.id} session={s} />)}</div>{publicSessionsLoading && <p className="demo-note">Memuat jadwal sesi dari database...</p>}{publicSessionsError && <p className="demo-note">{publicSessionsError}</p>}{!publicSessionsLoading && !publicSessionsError && publicSessions.length === 0 && <p className="demo-note">Jadwal sesi belum tersedia. Silakan cek kembali nanti.</p>}
       </div></section>
       {activePanel === "offline" && <section className="portal-extra section" id="offline"><div className="container portal-extra-card"><div><div className="eyebrow">EVENT KOMUNITAS</div><h2>INFO OFFLINE <span>BYL</span></h2><p className="muted">Informasi turnamen offline, jadwal event, poster, dan pendaftaran akan tersedia di sini.</p></div><span className="portal-extra-tag">SEGERA HADIR</span></div></section>}
       {activePanel === "shop" && <section className="portal-extra section" id="shop"><div className="container portal-extra-card"><div><div className="eyebrow">MERCHANDISE & KEBUTUHAN GAMING</div><h2>SWEBE <span>SHOP</span></h2><p className="muted">Katalog produk dan merchandise SWEBE akan ditampilkan di sini.</p></div><span className="portal-extra-tag">SEGERA HADIR</span></div></section>}
