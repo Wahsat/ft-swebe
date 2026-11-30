@@ -31,7 +31,7 @@ function SessionCard({ session }) {
   </article>;
 }
 
-function LoginModal({ onClose }) {
+function LoginModal({ onClose, onAuthenticated }) {
   const [mode, setMode] = useState("member");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -60,9 +60,16 @@ function LoginModal({ onClose }) {
     e.preventDefault();
     setBusy(true);
     setMessage("");
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    setBusy(false);
-    setMessage(error ? error.message : "Berhasil masuk. Sesi akun sudah terhubung.");
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) { setBusy(false); setMessage(error.message); return; }
+    try {
+      const roleResponse = await fetch("/api/me/role", { headers: { authorization: "Bearer " + data.session.access_token }, cache: "no-store" });
+      const roleData = await roleResponse.json();
+      if (!roleResponse.ok || !roleData.ok) { setBusy(false); setMessage(roleData.error || "Gagal memeriksa hak akses akun."); return; }
+      setBusy(false);
+      if (roleData.role === "owner" || roleData.role === "admin") onAuthenticated({ role: roleData.role, displayName: roleData.displayName, email });
+      else setMessage("Berhasil masuk sebagai Member.");
+    } catch { setBusy(false); setMessage("Tidak dapat menghubungi server pemeriksa hak akses. Coba lagi."); }
   };
   return <div className="modal-backdrop" onClick={onClose}><section className="modal" onClick={e => e.stopPropagation()}>
     <button className="modal-close" onClick={onClose}>×</button>
@@ -104,16 +111,18 @@ function AdminChatWidget() {
   </div>;
 }
 
-function DashboardPreview({ onClose }) {
-  const [role, setRole] = useState("owner");
-  const items = role === "owner"
-    ? ["Ringkasan", "Peserta", "Kontrol Sesi", "Pembayaran", "Link WhatsApp", "Manajemen Admin", "Saldo & Transaksi", "Promo Member", "SWEBE Shop", "Tour Offline", "Pengaturan Website", "Audit Aktivitas"]
-    : ["Ringkasan", "Peserta", "Kontrol Sesi", "Pembayaran", "Link WhatsApp"];
+function DashboardPreview({ onClose, role, displayName, email, onSignOut }) {
+  const ownerItems = ["Ringkasan", "Peserta", "Kontrol Sesi", "Pembayaran", "Link WhatsApp", "Manajemen Admin", "Saldo & Transaksi", "Promo Member", "SWEBE Shop", "Tour Offline", "Pengaturan Website", "Audit Aktivitas"];
+  const adminItems = ["Ringkasan", "Peserta", "Kontrol Sesi", "Pembayaran", "Link WhatsApp"];
+  const items = role === "owner" ? ownerItems : adminItems;
   return <div className="modal-backdrop" onClick={onClose}><section className="modal dashboard-modal" onClick={e => e.stopPropagation()}>
-    <button className="modal-close" onClick={onClose}>×</button><div className="eyebrow">PRATINJAU PANEL PENGELOLA</div><h2>Dashboard FT SWEBE</h2>
-    <div className="tabs"><button className={role === "owner" ? "active" : ""} onClick={() => setRole("owner")}>Owner</button><button className={role === "admin" ? "active" : ""} onClick={() => setRole("admin")}>Admin</button></div>
+    <button className="modal-close" onClick={onClose}>×</button>
+    <div className="eyebrow">PANEL PENGELOLA · {role === "owner" ? "OWNER" : "ADMIN"}</div>
+    <h2>Dashboard FT SWEBE</h2>
+    <p className="muted">{displayName || email} · Hak akses {role === "owner" ? "Owner" : "Admin"}</p>
     <div className="dashboard-grid">{items.map((item, i) => <div className="dash-item" key={item}><span className="dash-icon">{String(i + 1).padStart(2, "0")}</span><b>{item}</b><span className="muted">›</span></div>)}</div>
-    <p className="form-note">Ini hanya pratinjau tampilan. Akses dashboard dan data asli akan diaktifkan setelah autentikasi serta aturan keamanan backend selesai.</p>
+    <p className="form-note">Kerangka dashboard dibatasi sesuai peran akun. Fitur pengelolaan tiap menu akan diaktifkan bertahap setelah API dan aturan akses datanya selesai.</p>
+    <button className="btn btn-outline btn-wide" onClick={onSignOut}>Keluar dari akun pengelola</button>
   </section></div>;
 }
 
@@ -123,13 +132,27 @@ export default function App() {
   const [recoveryMode, setRecoveryMode] = useState(false);
   const [newPassword, setNewPassword] = useState("");
   const [recoveryMessage, setRecoveryMessage] = useState("");
+  const [staffAccount, setStaffAccount] = useState(null);
   const openPanel = (panel) => setActivePanel(panel);
 
   useEffect(() => {
     const { data: listener } = supabase.auth.onAuthStateChange((event) => {
       if (event === "PASSWORD_RECOVERY") { setRecoveryMode(true); setModal(""); }
     });
-    return () => listener.subscription.unsubscribe();
+    let alive = true;
+    supabase.auth.getSession().then(async ({ data }) => {
+      const session = data.session;
+      if (!session || !alive) return;
+      try {
+        const response = await fetch("/api/me/role", { headers: { authorization: "Bearer " + session.access_token }, cache: "no-store" });
+        const result = await response.json();
+        if (alive && response.ok && result.ok && ["owner", "admin"].includes(result.role)) {
+          setStaffAccount({ role: result.role, displayName: result.displayName, email: session.user.email });
+          setModal("dashboard");
+        }
+      } catch { /* Keep the public page available if role verification is unavailable. */ }
+    });
+    return () => { alive = false; listener.subscription.unsubscribe(); };
   }, []);
   const saveNewPassword = async (e) => {
     e.preventDefault(); setRecoveryMessage("");
@@ -175,9 +198,9 @@ export default function App() {
       {activePanel === "komunitas" && <section className="community section" id="komunitas"><div className="container community-box"><div><div className="eyebrow">GABUNG KOMUNITAS</div><h2>Join <span>Group WA.</span></h2><p className="muted">Ikuti informasi turnamen dan komunitas Free Fire Boyolali.</p></div><div className="community-links"><span>Grup Free Fire Boyolali</span><span>Grup FT by SWEBE</span><span>Saluran WA FT SWEBE</span></div></div></section>}
     </main>
     <footer><div className="container footer-row"><Brand /><span>© {new Date().getFullYear()} SWEBE PORTAL · Powered by KFF Boyolali.</span><button className="footer-admin" onClick={() => setModal("dashboard")}>Panel Pengelola</button></div></footer>
-    {modal === "login" && <LoginModal onClose={() => setModal("")} />}
+    {modal === "login" && <LoginModal onClose={() => setModal("")} onAuthenticated={(account) => { setStaffAccount(account); setModal("dashboard"); }} />}
     {recoveryMode && <div className="modal-backdrop"><section className="modal"><div className="eyebrow">PEMULIHAN AKUN</div><h2>Buat password baru</h2><p className="muted">Masukkan password baru untuk akun Owner.</p><form onSubmit={saveNewPassword}><label>Password baru<input type="password" minLength={8} value={newPassword} onChange={e => setNewPassword(e.target.value)} required /></label><button className="btn btn-primary btn-wide">Simpan password baru</button></form>{recoveryMessage && <p className="form-note">{recoveryMessage}</p>}</section></div> }
-    {modal === "dashboard" && <DashboardPreview onClose={() => setModal("")} />}
+    {modal === "dashboard" && staffAccount && <DashboardPreview {...staffAccount} onClose={() => setModal("")} onSignOut={async () => { await supabase.auth.signOut(); setStaffAccount(null); setModal(""); }} />}
     <AdminChatWidget />
   </div>;
 }
