@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 const sessions = [
   ["12:00", "SIANG", 8], ["13:00", "SIANG", 5], ["14:00", "SIANG", 12],
@@ -60,7 +60,7 @@ export default function App() {
   const [modal, setModal] = useState("");
   const operationalDate = useMemo(() => new Intl.DateTimeFormat("id-ID", { dateStyle: "full", timeZone: "Asia/Jakarta" }).format(new Date()), []);
   const [clock, setClock] = useState(() => new Intl.DateTimeFormat("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(new Date()));
-  useMemo(() => {
+  useEffect(() => {
     const timer = setInterval(() => setClock(new Intl.DateTimeFormat("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(new Date())), 30000);
     return () => clearInterval(timer);
   }, []);
