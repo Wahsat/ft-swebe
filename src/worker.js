@@ -180,6 +180,38 @@ export default {
             if (!rows.length) return json({ok:false,error:"Admin tidak ditemukan."},404);
             return json({ok:true});
           }
+          if (url.pathname === "/api/owner/whatsapp" && request.method === "GET") {
+            const sessionUrl=new URL("/rest/v1/sessions",ctx.supabaseUrl);
+            sessionUrl.searchParams.set("select","id,session_name,operational_date,starts_at,max_teams");
+            sessionUrl.searchParams.set("category","eq.FT 5K");
+            sessionUrl.searchParams.set("order","operational_date.desc,starts_at.asc");
+            sessionUrl.searchParams.set("limit","100");
+            const detailUrl=new URL("/rest/v1/session_private_details",ctx.supabaseUrl);
+            detailUrl.searchParams.set("select","session_id,whatsapp_group_url,updated_at");
+            const [sr,dr]=await Promise.all([fetch(sessionUrl,{headers,signal:AbortSignal.timeout(8000)}),fetch(detailUrl,{headers,signal:AbortSignal.timeout(8000)})]);
+            if(!sr.ok) return json({ok:false,error:"Gagal memuat daftar sesi."},502);
+            if(!dr.ok) return json({ok:false,error:"Gagal membaca link WhatsApp dari database."},502);
+            const sessions=await sr.json(), details=await dr.json();
+            const byId=Object.fromEntries(details.map(d=>[d.session_id,d]));
+            return json({ok:true,sessions:sessions.map(s=>({...s,whatsapp_group_url:byId[s.id]?.whatsapp_group_url||"",whatsapp_updated_at:byId[s.id]?.updated_at||null}))});
+          }
+          if (url.pathname === "/api/owner/whatsapp" && request.method === "PUT") {
+            const body=await request.json();
+            const sessionId=String(body.sessionId||"");
+            const link=String(body.link||"").trim();
+            if(!/^[0-9a-f-]{36}$/i.test(sessionId)) return json({ok:false,error:"Sesi tidak valid."},400);
+            if(link && (!/^https:\/\/(chat\.)?whatsapp\.com\//i.test(link) || link.length>500)) return json({ok:false,error:"Masukkan link undangan WhatsApp yang valid (https://chat.whatsapp.com/...)."},400);
+            const sessionCheck=new URL("/rest/v1/sessions",ctx.supabaseUrl);
+            sessionCheck.searchParams.set("select","id");
+            sessionCheck.searchParams.set("id","eq."+sessionId);
+            sessionCheck.searchParams.set("limit","1");
+            const check=await fetch(sessionCheck,{headers,signal:AbortSignal.timeout(8000)});
+            if(!check.ok || !(await check.json()).length) return json({ok:false,error:"Sesi tidak ditemukan."},404);
+            const saveUrl=new URL("/rest/v1/session_private_details?on_conflict=session_id",ctx.supabaseUrl);
+            const save=await fetch(saveUrl,{method:"POST",headers:{...headers,Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify({session_id:sessionId,whatsapp_group_url:link||null,updated_at:new Date().toISOString()}),signal:AbortSignal.timeout(10000)});
+            if(!save.ok){const detail=await save.text();return json({ok:false,error:"Gagal menyimpan link WhatsApp: "+detail.slice(0,400)},502);}
+            return json({ok:true,message:link?"Link WhatsApp berhasil disimpan.":"Link WhatsApp berhasil dihapus."});
+          }
           if (url.pathname === "/api/owner/sessions" && request.method === "GET") {
             const q = new URL("/rest/v1/session_availability", ctx.supabaseUrl);
             q.searchParams.set("select","id,category,session_name,operational_date,starts_at,registration_opens_at,registration_closes_at,max_teams,registration_mode,reserved_teams,available_slots,display_status");
