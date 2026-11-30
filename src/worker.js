@@ -146,6 +146,11 @@ export default {
           if (url.pathname === "/api/owner/sessions" && request.method === "GET") {
             const q = new URL("/rest/v1/session_availability", ctx.supabaseUrl);
             q.searchParams.set("select","id,category,session_name,operational_date,starts_at,registration_opens_at,registration_closes_at,max_teams,registration_mode,reserved_teams,available_slots,display_status");
+            const dateParts = new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Jakarta",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",hourCycle:"h23"}).formatToParts(new Date());
+            const part = (type) => dateParts.find(x=>x.type===type)?.value;
+            const operational = new Date(Date.UTC(Number(part("year")),Number(part("month"))-1,Number(part("day"))));
+            if (Number(part("hour")) < 6) operational.setUTCDate(operational.getUTCDate()-1);
+            q.searchParams.set("operational_date","eq."+operational.toISOString().slice(0,10));
             q.searchParams.set("order","starts_at.asc");
             q.searchParams.set("limit","100");
             const r = await fetch(q, { headers, signal: AbortSignal.timeout(8000) });
