@@ -155,9 +155,13 @@ export default {
           if (url.pathname === "/api/owner/session-mode" && request.method === "POST") {
             const body = await request.json();
             if (!body.sessionId || !["auto","open","closed"].includes(body.mode)) return json({ok:false,error:"Data sesi atau mode tidak valid."},400);
-            const r = await fetch(new URL("/rest/v1/rpc/set_session_mode",ctx.supabaseUrl), { method:"POST", headers, body:JSON.stringify({p_session_id:body.sessionId,p_mode:body.mode}), signal:AbortSignal.timeout(8000) });
+            const updateUrl = new URL("/rest/v1/sessions",ctx.supabaseUrl);
+            updateUrl.searchParams.set("id","eq." + body.sessionId);
+            const r = await fetch(updateUrl, { method:"PATCH", headers:{...headers,Prefer:"return=representation"}, body:JSON.stringify({registration_mode:body.mode}), signal:AbortSignal.timeout(8000) });
             if (!r.ok) { const detail = await r.text(); return json({ok:false,error:"Gagal mengubah mode sesi (HTTP " + r.status + "): " + detail.slice(0,900),upstreamStatus:r.status},502); }
-            return json({ok:true});
+            const updated = await r.json();
+            if (!Array.isArray(updated) || updated.length !== 1) return json({ok:false,error:"Sesi tidak ditemukan atau tidak berhasil diperbarui."},404);
+            return json({ok:true,session:updated[0]});
           }
           if (url.pathname === "/api/owner/generate-sessions" && request.method === "POST") {
             const body = await request.json();
