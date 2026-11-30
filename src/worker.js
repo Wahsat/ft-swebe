@@ -166,6 +166,14 @@ export default {
           if (url.pathname === "/api/owner/generate-sessions" && request.method === "POST") {
             const body = await request.json();
             if (!/^\d{4}-\d{2}-\d{2}$/.test(body.operationalDate || "")) return json({ok:false,error:"Tanggal operasional tidak valid."},400);
+            const existingUrl = new URL("/rest/v1/sessions",ctx.supabaseUrl);
+            existingUrl.searchParams.set("select","id");
+            existingUrl.searchParams.set("operational_date","eq."+body.operationalDate);
+            existingUrl.searchParams.set("limit","1");
+            const existingResponse = await fetch(existingUrl,{headers,signal:AbortSignal.timeout(8000)});
+            if (!existingResponse.ok) return json({ok:false,error:"Tidak dapat memeriksa jadwal yang sudah ada."},502);
+            const existingRows = await existingResponse.json();
+            if (existingRows.length) return json({ok:true,created:0,alreadyExists:true,message:"Jadwal untuk tanggal ini sudah pernah dibuat. Tidak ada sesi duplikat yang ditambahkan."});
             const r = await fetch(new URL("/rest/v1/rpc/generate_daily_sessions",ctx.supabaseUrl), { method:"POST", headers:{apikey:ctx.secretKey,authorization:"Bearer "+ctx.accessToken,"content-type":"application/json"}, body:JSON.stringify({p_operational_date:body.operationalDate}), signal:AbortSignal.timeout(12000) });
             if (!r.ok) { const detail = await r.text(); return json({ok:false,error:"Gagal membuat sesi harian (HTTP " + r.status + "): " + detail.slice(0,900),upstreamStatus:r.status},502); }
             return json({ok:true,created:await r.json()});
@@ -183,6 +191,12 @@ export default {
         try {
           const q = new URL("/rest/v1/session_availability",supabaseUrl);
           q.searchParams.set("select","id,category,session_name,operational_date,starts_at,max_teams,reserved_teams,available_slots,display_status");
+          const dateParts = new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Jakarta",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",hourCycle:"h23"}).formatToParts(new Date());
+          const part = (type) => dateParts.find(x=>x.type===type)?.value;
+          const operational = new Date(Date.UTC(Number(part("year")),Number(part("month"))-1,Number(part("day"))));
+          if (Number(part("hour")) < 6) operational.setUTCDate(operational.getUTCDate()-1);
+          const operationalDate = operational.toISOString().slice(0,10);
+          q.searchParams.set("operational_date","eq."+operationalDate);
           q.searchParams.set("order","starts_at.asc");
           q.searchParams.set("limit","100");
           const response = await fetch(q,{headers:{apikey:secretKey,authorization:"Bearer "+secretKey},signal:AbortSignal.timeout(8000)});
