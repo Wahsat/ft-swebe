@@ -88,8 +88,8 @@ function LoginModal({ onClose }) {
 
 function AdminChatWidget() {
   const [isOpen, setIsOpen] = useState(false);
-  return <div style={{ position: "fixed", right: 22, bottom: 22, zIndex: 1000, fontFamily: "inherit" }}>
-    {isOpen && <section role="dialog" aria-label="Chat Admin" style={{ width: "min(320px, calc(100vw - 32px))", marginBottom: 12, overflow: "hidden", border: "1px solid #29443f", borderRadius: 16, background: "#101b25", boxShadow: "0 18px 55px rgba(0,0,0,.48)", color: "#f4f7fb" }}>
+  return <div style={{ position: "fixed", right: 12, bottom: "calc(76px + env(safe-area-inset-bottom))", zIndex: 1000, maxWidth: "calc(100vw - 24px)", fontFamily: "inherit" }}>
+    {isOpen && <section role="dialog" aria-label="Chat Admin" style={{ width: "min(320px, calc(100vw - 24px))", maxWidth: "100%", marginBottom: 12, overflow: "hidden", border: "1px solid #29443f", borderRadius: 16, background: "#101b25", boxShadow: "0 18px 55px rgba(0,0,0,.48)", color: "#f4f7fb" }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "14px 16px", background: "#142630", borderBottom: "1px solid #29443f" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}><span style={{ width: 34, height: 34, display: "grid", placeItems: "center", borderRadius: "50%", background: "#27d99b", color: "#06130f", fontWeight: 900 }}>S</span><div><b style={{ display: "block", fontSize: 14 }}>CHAT ADMIN</b><small style={{ color: "#39dda6", fontSize: 11 }}>SWEBE PORTAL</small></div></div>
         <button type="button" onClick={() => setIsOpen(false)} aria-label="Tutup chat" style={{ border: 0, background: "transparent", color: "#b8c5d2", fontSize: 24, cursor: "pointer" }}>×</button>
@@ -100,7 +100,7 @@ function AdminChatWidget() {
       </div>
       <div style={{ padding: "0 16px 16px" }}><button type="button" disabled style={{ width: "100%", padding: "11px 14px", border: 0, borderRadius: 10, background: "#1d5547", color: "#a8c9be", fontWeight: 800, cursor: "not-allowed", opacity: .8 }}>WhatsApp segera hadir</button></div>
     </section>}
-    <button type="button" onClick={() => setIsOpen(v => !v)} aria-expanded={isOpen} style={{ display: "flex", alignItems: "center", gap: 9, marginLeft: "auto", padding: "13px 18px", border: "1px solid #43e2ad", borderRadius: 999, background: "#28d99d", color: "#071711", boxShadow: "0 8px 28px rgba(0,0,0,.38)", fontWeight: 900, fontSize: 13, letterSpacing: ".04em", cursor: "pointer" }}><span style={{ fontSize: 17 }}>☏</span> CHAT ADMIN</button>
+    <button type="button" onClick={() => setIsOpen(v => !v)} aria-expanded={isOpen} style={{ display: "flex", alignItems: "center", gap: 9, marginLeft: "auto", padding: "11px 14px", border: "1px solid #43e2ad", borderRadius: 999, background: "#28d99d", color: "#071711", boxShadow: "0 8px 28px rgba(0,0,0,.38)", fontWeight: 900, fontSize: 12, letterSpacing: ".04em", maxWidth: "100%", whiteSpace: "nowrap", cursor: "pointer" }}><span style={{ fontSize: 17 }}>☏</span> CHAT ADMIN</button>
   </div>;
 }
 
