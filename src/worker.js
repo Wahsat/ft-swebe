@@ -30,6 +30,48 @@ export default {
         return json({ ok: true, service: "ft-swebe-api", status: "ready" });
       }
 
+      if (url.pathname === "/api/me/role" && request.method === "GET") {
+        const supabaseUrl = env.SUPABASE_URL;
+        const secretKey = env.SUPABASE_SECRET_KEY;
+        const authHeader = request.headers.get("authorization") || "";
+        const accessToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : "";
+
+        if (!supabaseUrl || !secretKey || !accessToken) {
+          return json({ ok: false, error: "Sesi login tidak tersedia." }, 401);
+        }
+
+        try {
+          const userResponse = await fetch(new URL("/auth/v1/user", supabaseUrl), {
+            headers: { apikey: secretKey, authorization: "Bearer " + accessToken },
+            signal: AbortSignal.timeout(8000),
+          });
+          if (!userResponse.ok) {
+            return json({ ok: false, error: "Sesi login tidak valid atau sudah berakhir." }, 401);
+          }
+          const user = await userResponse.json();
+          const query = new URL("/rest/v1/staff_roles", supabaseUrl);
+          query.searchParams.set("select", "role,display_name");
+          query.searchParams.set("user_id", "eq." + user.id);
+          query.searchParams.set("is_active", "eq.true");
+          query.searchParams.set("limit", "1");
+          const roleResponse = await fetch(query, {
+            headers: { apikey: secretKey, authorization: "Bearer " + secretKey },
+            signal: AbortSignal.timeout(8000),
+          });
+          if (!roleResponse.ok) {
+            return json({ ok: false, error: "Tidak dapat memeriksa hak akses pengelola." }, 502);
+          }
+          const roles = await roleResponse.json();
+          const staff = roles[0];
+          if (!staff || !["owner", "admin"].includes(staff.role)) {
+            return json({ ok: true, role: "member", displayName: user.user_metadata?.full_name || null });
+          }
+          return json({ ok: true, role: staff.role, displayName: staff.display_name || user.user_metadata?.full_name || null });
+        } catch {
+          return json({ ok: false, error: "Gagal memeriksa sesi dan hak akses." }, 502);
+        }
+      }
+
       if (url.pathname === "/api/supabase-health" && request.method === "GET") {
         const supabaseUrl = env.SUPABASE_URL;
         const secretKey = env.SUPABASE_SECRET_KEY;
