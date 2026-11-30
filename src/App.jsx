@@ -11,10 +11,10 @@ function Brand() {
   return <div className="brand"><span className="brand-mark">S</span><span><b>SWEBE PORTAL</b></span></div>;
 }
 
-function Header({ onLogin }) {
+function Header({ onLogin, onNavigate }) {
   return <header className="topbar"><div className="container nav">
     <a className="brand-link" href="#"><Brand /></a>
-    <nav className="portal-nav"><a href="#jadwal">SESI FT 5K</a><a href="#offline">INFO OFFLINE BYL</a><a href="#komunitas">GRUB KOMUNITAS</a><a href="#shop">SWEBE SHOP</a><a href="#tentang">TENTANG</a></nav>
+    <nav className="portal-nav"><a href="#jadwal">SESI FT 5K</a><button type="button" onClick={() => onNavigate("offline")}>INFO OFFLINE BYL</button><button type="button" onClick={() => onNavigate("komunitas")}>GRUB KOMUNITAS</button><button type="button" onClick={() => onNavigate("shop")}>SWEBE SHOP</button><a href="#tentang">TENTANG</a></nav>
     <button className="btn btn-outline" onClick={onLogin}>Masuk / Daftar</button>
   </div></header>;
 }
@@ -57,7 +57,7 @@ function DashboardPreview({ onClose }) {
 }
 
 export default function App() {
-  const [modal, setModal] = useState("");
+  const [modal, setModal] = useState("");\n  const [activePanel, setActivePanel] = useState("");\n  const openPanel = (panel) => { setActivePanel(panel); window.scrollTo({ top: 0, behavior: "smooth" }); };
   const operationalDate = useMemo(() => new Intl.DateTimeFormat("id-ID", { dateStyle: "full", timeZone: "Asia/Jakarta" }).format(new Date()), []);
   const [clock, setClock] = useState(() => new Intl.DateTimeFormat("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(new Date()));
   useEffect(() => {
@@ -65,7 +65,7 @@ export default function App() {
     return () => clearInterval(timer);
   }, []);
   return <div className="app-shell">
-    <Header onLogin={() => setModal("login")} />
+    <Header onLogin={() => setModal("login")} onNavigate={openPanel} />
     <main>
       <section className="hero"><div className="container hero-grid">
         <div><div className="eyebrow"><span className="pulse" /> FAST TOUR FREE FIRE · POWERED BY KFF BOYOLALI</div><h1>MAIN SERIUS.<br/><span>MENANG BARENG.</span></h1><p className="hero-copy">Tempatnya latihan dan adu strategi. Daftarkan tim kamu di FT SWEBE, pilih sesi, dan siap bertanding.</p><div className="hero-actions"><a className="btn btn-primary" href="#jadwal">Lihat Jadwal <span>↗</span></a><button className="btn btn-outline" onClick={() => setModal("login")}>Masuk Member</button></div><div className="hero-stats"><div><b>Rp5K</b><span>Per tim</span></div><div><b>12</b><span>Slot per sesi</span></div><div><b>11</b><span>Sesi harian</span></div></div></div>
@@ -74,10 +74,10 @@ export default function App() {
       <section className="schedule section" id="jadwal"><div className="container"><div className="section-heading"><div><div className="eyebrow">SESI HARIAN · FT 5K</div><h2>Pilih <span>sesimu.</span></h2><p className="muted">Pilih waktu bertanding yang tersedia. Setiap sesi dibatasi maksimal 12 tim.</p></div><div className="live-time"><span className="pulse" /> WAKTU WIB <b>{clock}</b><small>{operationalDate}</small></div></div>
         <div className="schedule-meta"><span><i className="pulse" /> PENDAFTARAN FT 5K</span><b>Rp5.000 <small>/ tim</small></b><span className="schedule-limit">MAKS. 12 TIM / SESI</span></div><div className="session-grid">{sessions.map(s => <SessionCard key={s[0]} session={s} />)}</div><p className="demo-note">Informasi slot pada tampilan ini masih berupa contoh. Jumlah peserta dan status sesi akan tersambung ke database saat integrasi Supabase selesai.</p>
       </div></section>
-      <section className="portal-extra section" id="offline"><div className="container portal-extra-card"><div><div className="eyebrow">EVENT KOMUNITAS</div><h2>INFO OFFLINE <span>BYL</span></h2><p className="muted">Informasi turnamen offline, jadwal event, poster, dan pendaftaran akan tersedia di sini.</p></div><span className="portal-extra-tag">SEGERA HADIR</span></div></section>
-      <section className="portal-extra section" id="shop"><div className="container portal-extra-card"><div><div className="eyebrow">MERCHANDISE & KEBUTUHAN GAMING</div><h2>SWEBE <span>SHOP</span></h2><p className="muted">Katalog produk dan merchandise SWEBE akan ditampilkan di sini.</p></div><span className="portal-extra-tag">SEGERA HADIR</span></div></section>
+      {activePanel === "offline" && <section className="portal-extra section" id="offline"><div className="container portal-extra-card"><div><div className="eyebrow">EVENT KOMUNITAS</div><h2>INFO OFFLINE <span>BYL</span></h2><p className="muted">Informasi turnamen offline, jadwal event, poster, dan pendaftaran akan tersedia di sini.</p></div><span className="portal-extra-tag">SEGERA HADIR</span></div></section>}
+      {activePanel === "shop" && <section className="portal-extra section" id="shop"><div className="container portal-extra-card"><div><div className="eyebrow">MERCHANDISE & KEBUTUHAN GAMING</div><h2>SWEBE <span>SHOP</span></h2><p className="muted">Katalog produk dan merchandise SWEBE akan ditampilkan di sini.</p></div><span className="portal-extra-tag">SEGERA HADIR</span></div></section>}
       <section className="benefits section" id="tentang"><div className="container benefit-grid"><div><div className="eyebrow">TENTANG SWEBE</div><h2>Tempat tumbuhnya<br/><span>komunitas.</span></h2><p className="muted">FT SWEBE adalah wadah Fast Tour Free Fire untuk latihan, adu strategi, dan membangun semangat kompetitif bersama komunitas.</p></div><div className="benefit-card"><b>01 / MUDAH DAFTAR</b><h3>Guest & Member</h3><p>Ikut turnamen tanpa wajib membuat akun, atau buat akun Member untuk menikmati fitur tambahan.</p></div><div className="benefit-card"><b>02 / SLOT TERJAGA</b><h3>12 Tim per Sesi</h3><p>Informasi kapasitas sesi akan diperbarui dari database saat sistem sudah terhubung.</p></div><div className="benefit-card"><b>03 / MEMBER REWARD</b><h3>10x + 1 Gratis</h3><p>Setiap 10 pendaftaran berbayar yang memenuhi syarat, Member memperoleh 1 tiket FT 5K gratis.</p></div></div></section>
-      <section className="community section" id="komunitas"><div className="container community-box"><div><div className="eyebrow">GABUNG KOMUNITAS</div><h2>Ketemu di <span>arena.</span></h2><p className="muted">Ikuti informasi turnamen dan komunitas Free Fire Boyolali.</p></div><div className="community-links"><span>Grup Free Fire Boyolali</span><span>Grup FT by SWEBE</span><span>Saluran WA FT SWEBE</span></div></div></section>
+      {activePanel === "komunitas" && <section className="community section" id="komunitas"><div className="container community-box"><div><div className="eyebrow">GABUNG KOMUNITAS</div><h2>Ketemu di <span>arena.</span></h2><p className="muted">Ikuti informasi turnamen dan komunitas Free Fire Boyolali.</p></div><div className="community-links"><span>Grup Free Fire Boyolali</span><span>Grup FT by SWEBE</span><span>Saluran WA FT SWEBE</span></div></div></section>}
     </main>
     <footer><div className="container footer-row"><Brand /><span>© {new Date().getFullYear()} SWEBE PORTAL · Powered by KFF Boyolali.</span><button className="footer-admin" onClick={() => setModal("dashboard")}>Panel Pengelola</button></div></footer>
     {modal === "login" && <LoginModal onClose={() => setModal("")} />}
