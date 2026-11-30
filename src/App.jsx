@@ -60,6 +60,18 @@ export default function App() {
   const [modal, setModal] = useState("");
   const [activePanel, setActivePanel] = useState("");
   const openPanel = (panel) => setActivePanel(panel);
+
+  // Saat halaman pertama kali dibuka atau di-refresh, arahkan langsung ke pilihan sesi FT 5K.
+  useEffect(() => {
+    if ("scrollRestoration" in window.history) {
+      window.history.scrollRestoration = "manual";
+    }
+    const goToSessions = () => {
+      document.getElementById("jadwal")?.scrollIntoView({ behavior: "auto", block: "start" });
+    };
+    window.scrollTo(0, 0);
+    requestAnimationFrame(goToSessions);
+  }, []);
   useEffect(() => {
     if (!activePanel) return;
     const target = document.getElementById(activePanel);
