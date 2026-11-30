@@ -40,6 +40,8 @@ function LoginModal({ onClose }) {
   const [showForgot, setShowForgot] = useState(false);
   const [accountMode, setAccountMode] = useState("login");
   const [showPassword, setShowPassword] = useState(false);
+  const [fullName, setFullName] = useState("");
+  const [whatsapp, setWhatsapp] = useState("");
   const handleResetRequest = async () => {
     if (!email) { setMessage("Masukkan email akun Owner terlebih dahulu."); return; }
     setBusy(true); setMessage("");
@@ -50,7 +52,7 @@ function LoginModal({ onClose }) {
   const handleRegister = async (e) => {
     e.preventDefault();
     setBusy(true); setMessage("");
-    const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: window.location.origin } });
+    const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: window.location.origin, data: { full_name: fullName.trim(), whatsapp: whatsapp.trim() } } });
     setBusy(false);
     setMessage(error ? error.message : (data.session ? "Akun berhasil dibuat dan kamu sudah masuk." : "Pendaftaran berhasil. Silakan buka email untuk verifikasi akun sebelum masuk."));
   };
@@ -66,9 +68,20 @@ function LoginModal({ onClose }) {
     <button className="modal-close" onClick={onClose}>×</button>
     <div className="eyebrow">AKUN FT SWEBE</div><h2>Selamat datang</h2><p className="muted">Pilih cara masuk atau mendaftar.</p>
     <div className="tabs"><button className={mode === "member" ? "active" : ""} onClick={() => setMode("member")}>Member</button><button className={mode === "guest" ? "active" : ""} onClick={() => setMode("guest")}>Guest</button></div>
-    {mode === "member" ? <form onSubmit={handleLogin}>
-      <label>Email<input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="nama@email.com" required /></label><label>Password<input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Masukkan password" required /></label><button className="btn btn-primary btn-wide" disabled={busy}>{busy ? "Memproses..." : "Masuk sebagai Member"}</button>{message && <p className="form-note" role="status">{message}</p>}<button type="button" className="footer-admin" onClick={() => setShowForgot(v => !v)}>Lupa password?</button>{showForgot && <button type="button" className="btn btn-outline btn-wide" disabled={busy} onClick={handleResetRequest}>{busy ? "Mengirim..." : "Kirim tautan reset ke email"}</button>}<p className="form-note">Member wajib memverifikasi email untuk mengaktifkan akun.</p>
-    </form> : <div className="guest-panel"><p>Ingin ikut turnamen tanpa membuat akun? Kamu bisa mendaftar sebagai Guest menggunakan data tim dan nomor WhatsApp.</p><button className="btn btn-primary btn-wide" onClick={() => alert("Form Guest akan dibuat pada tahap berikutnya.")}>Lanjut sebagai Guest</button></div>}
+    {mode === "member" ? <>
+      <div className="tabs"><button type="button" className={accountMode === "login" ? "active" : ""} onClick={() => { setAccountMode("login"); setMessage(""); }}>Masuk</button><button type="button" className={accountMode === "register" ? "active" : ""} onClick={() => { setAccountMode("register"); setMessage(""); setShowForgot(false); }}>Daftar Member</button></div>
+      <form onSubmit={accountMode === "login" ? handleLogin : handleRegister}>
+        {accountMode === "register" && <>
+          <label>Nama lengkap<input type="text" value={fullName} onChange={e => setFullName(e.target.value)} placeholder="Nama lengkap kamu" autoComplete="name" maxLength={100} required /></label>
+          <label>Nomor WhatsApp<input type="tel" value={whatsapp} onChange={e => setWhatsapp(e.target.value)} placeholder="Contoh: 081234567890" autoComplete="tel" minLength={9} maxLength={20} required /></label>
+        </>}
+        <label>Email<input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="nama@email.com" autoComplete="email" required /></label>
+        <label>Password<div style={{ position: "relative" }}><input style={{ width: "100%", paddingRight: 48 }} type={showPassword ? "text" : "password"} value={password} onChange={e => setPassword(e.target.value)} placeholder="Masukkan password" minLength={8} autoComplete={accountMode === "login" ? "current-password" : "new-password"} required /><button type="button" onClick={() => setShowPassword(v => !v)} aria-label={showPassword ? "Sembunyikan password" : "Lihat password"} title={showPassword ? "Sembunyikan password" : "Lihat password"} style={{ position: "absolute", right: 10, top: "50%", transform: "translateY(-50%)", border: 0, background: "transparent", color: "#aab6c8", padding: 6, cursor: "pointer" }}>{showPassword ? "🙈" : "👁"}</button></div></label>
+        <button className="btn btn-primary btn-wide" disabled={busy}>{busy ? "Memproses..." : accountMode === "login" ? "Masuk sebagai Member" : "Daftar sebagai Member"}</button>
+        {message && <p className="form-note" role="status">{message}</p>}
+        {accountMode === "login" ? <><button type="button" className="footer-admin" onClick={() => setShowForgot(v => !v)}>Lupa password?</button>{showForgot && <button type="button" className="btn btn-outline btn-wide" disabled={busy} onClick={handleResetRequest}>{busy ? "Mengirim..." : "Kirim tautan reset ke email"}</button>}</> : <p className="form-note">Gunakan email aktif. Kami akan mengirim tautan verifikasi sebelum akun dapat digunakan.</p>}
+      </form>
+    </> : <div className="guest-panel"><p>Ingin ikut turnamen tanpa membuat akun? Kamu bisa mendaftar sebagai Guest menggunakan data tim dan nomor WhatsApp.</p><button className="btn btn-primary btn-wide" onClick={() => alert("Form Guest akan dibuat pada tahap berikutnya.")}>Lanjut sebagai Guest</button></div>}
     <p className="form-note">Login Owner dan Admin menggunakan akun pengelola khusus.</p>
   </section></div>;
 }
