@@ -147,6 +147,7 @@ export default {
             if (ctx.staff.role !== "owner") return json({ok:false,error:"Hanya Owner yang dapat mengelola Admin."},403);
             const q = new URL("/rest/v1/staff_roles",ctx.supabaseUrl);
             q.searchParams.set("select","user_id,role,display_name,is_active");
+            q.searchParams.set("role","eq.admin");
             q.searchParams.set("order","display_name.asc");
             const r = await fetch(q,{headers,signal:AbortSignal.timeout(8000)});
             if (!r.ok) { const detail=await r.text(); return json({ok:false,error:"Gagal mengambil daftar Admin: "+detail.slice(0,500)},502); }
