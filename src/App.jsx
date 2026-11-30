@@ -122,6 +122,44 @@ function OwnerDashboard({ role, displayName, email, onSignOut }) {
   const items = role === "owner" ? ownerItems : ownerItems.filter(([key]) => adminKeys.has(key));
   const [active, setActive] = useState("overview");
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [dashboardStats, setDashboardStats] = useState(null);
+  const [sessionRows, setSessionRows] = useState([]);
+  const [moduleBusy, setModuleBusy] = useState(false);
+  const [moduleMessage, setModuleMessage] = useState("");
+  const [operationalDateInput, setOperationalDateInput] = useState(new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Jakarta"}).format(new Date()));
+  const ownerApi = async (path, options = {}) => {
+    const { data } = await supabase.auth.getSession();
+    if (!data.session) throw new Error("Sesi login berakhir. Silakan masuk kembali.");
+    const response = await fetch(path, { ...options, headers: { "content-type":"application/json", authorization:"Bearer "+data.session.access_token, ...(options.headers||{}) }, cache:"no-store" });
+    const result = await response.json();
+    if (!response.ok || !result.ok) throw new Error(result.error || "Permintaan gagal.");
+    return result;
+  };
+  useEffect(() => {
+    let alive = true;
+    setModuleMessage("");
+    if (active === "overview") {
+      ownerApi("/api/owner/overview").then(r => { if (alive) setDashboardStats(r); }).catch(e => { if (alive) setModuleMessage(e.message); });
+    }
+    if (active === "sessions") {
+      setModuleBusy(true);
+      ownerApi("/api/owner/sessions").then(r => { if (alive) setSessionRows(r.sessions || []); }).catch(e => { if (alive) setModuleMessage(e.message); }).finally(() => { if (alive) setModuleBusy(false); });
+    }
+    return () => { alive = false; };
+  }, [active]);
+  const changeSessionMode = async (sessionId, mode) => {
+    setModuleBusy(true); setModuleMessage("");
+    try { await ownerApi("/api/owner/session-mode",{method:"POST",body:JSON.stringify({sessionId,mode})}); const r=await ownerApi("/api/owner/sessions"); setSessionRows(r.sessions||[]); setModuleMessage("Mode sesi berhasil diperbarui."); }
+    catch(e){setModuleMessage(e.message);}
+    finally{setModuleBusy(false);}
+  };
+  const generateSessions = async () => {
+    setModuleBusy(true); setModuleMessage("");
+    try { const r=await ownerApi("/api/owner/generate-sessions",{method:"POST",body:JSON.stringify({operationalDate:operationalDateInput})}); const list=await ownerApi("/api/owner/sessions"); setSessionRows(list.sessions||[]); setModuleMessage("Proses selesai. Sesi baru dibuat: "+r.created+"."); }
+    catch(e){setModuleMessage(e.message);}
+    finally{setModuleBusy(false);}
+  };
+
   const [today, setToday] = useState(() => new Intl.DateTimeFormat("id-ID",{dateStyle:"full",timeZone:"Asia/Jakarta"}).format(new Date()));
   useEffect(() => {
     const timer = setInterval(() => setToday(new Intl.DateTimeFormat("id-ID",{dateStyle:"full",timeZone:"Asia/Jakarta"}).format(new Date())), 60000);
@@ -145,17 +183,18 @@ function OwnerDashboard({ role, displayName, email, onSignOut }) {
           <div className="owner-welcome"><div><span>WELCOME BACK</span><h2>{displayName || "Pengelola"} 👋</h2><p>Berikut ringkasan operasional FT SWEBE. Statistik akan tampil otomatis setelah modul database diaktifkan.</p></div><div className="owner-welcome-mark">FT<span>SWEBE</span></div></div>
           <div className="owner-section-title"><div><h2>Ringkasan utama</h2><p>Statistik operasional turnamen</p></div><span className="owner-data-tag">MENUNGGU INTEGRASI DATA</span></div>
           <div className="owner-stat-grid">
-            <article className="owner-stat-card"><span className="owner-stat-icon green">♙</span><small>TOTAL PESERTA</small><b>—</b><em>Data belum terhubung</em></article>
-            <article className="owner-stat-card"><span className="owner-stat-icon blue">◷</span><small>SESI AKTIF</small><b>—</b><em>Data belum terhubung</em></article>
-            <article className="owner-stat-card"><span className="owner-stat-icon purple">↗</span><small>PEMBAYARAN</small><b>—</b><em>Data belum terhubung</em></article>
-            <article className="owner-stat-card"><span className="owner-stat-icon gold">Rp</span><small>TOTAL PEMASUKAN</small><b>—</b><em>Data belum terhubung</em></article>
+            <article className="owner-stat-card"><span className="owner-stat-icon green">♙</span><small>TOTAL PENDAFTARAN</small><b>{dashboardStats ? dashboardStats.stats.participants : "…"}</b><em>Peserta terdaftar</em></article>
+            <article className="owner-stat-card"><span className="owner-stat-icon blue">◷</span><small>SESI AKTIF</small><b>{dashboardStats ? dashboardStats.stats.activeSessions : "…"}</b><em>Sesi berstatus open</em></article>
+            <article className="owner-stat-card"><span className="owner-stat-icon purple">↗</span><small>PEMBAYARAN LUNAS</small><b>{dashboardStats ? dashboardStats.stats.paidPayments : "…"}</b><em>Transaksi berstatus paid</em></article>
+            <article className="owner-stat-card"><span className="owner-stat-icon gold">Rp</span><small>TOTAL PEMASUKAN</small><b>{dashboardStats ? "Rp"+Number(dashboardStats.stats.revenue).toLocaleString("id-ID") : "…"}</b><em>Akumulasi pembayaran lunas</em></article>
           </div>
+          {moduleMessage && <p className="form-note" role="status">{moduleMessage}</p>}
           <div className="owner-overview-grid">
             <section className="owner-panel"><div className="owner-panel-heading"><div><h3>Aktivitas terbaru</h3><p>Catatan kegiatan sistem</p></div><span>LIVE</span></div><div className="owner-empty"><span>▤</span><b>Belum ada aktivitas untuk ditampilkan</b><p>Aktivitas pendaftaran, pembayaran, dan perubahan sesi akan muncul di sini.</p></div></section>
             <section className="owner-panel"><div className="owner-panel-heading"><div><h3>Akses cepat</h3><p>Menu yang sering digunakan</p></div></div><div className="owner-quick-list">{items.filter(([key]) => ["participants","sessions","payments","admins"].includes(key)).map(([key,label,icon]) => <button key={key} onClick={() => setActive(key)}><span>{icon}</span><b>{label}</b><i>↗</i></button>)}</div></section>
           </div>
           <div className="owner-bottom-note"><span>ⓘ</span><p><b>Informasi:</b> Angka statistik belum diisi dengan data contoh. Setelah integrasi database selesai, ringkasan peserta, sesi, pembayaran, dan pemasukan akan ditampilkan di sini.</p></div>
-        </> : <section className="owner-panel owner-module-placeholder"><div className="owner-panel-heading"><div><h3>Modul {activeLabel}</h3><p>Area kerja {role === "owner" ? "Owner" : "Admin"}</p></div><span className="owner-data-tag">DALAM PENGEMBANGAN</span></div><div className="owner-empty"><span>{items.find(([key])=>key===active)?.[2]}</span><b>Modul {activeLabel} sedang disiapkan</b><p>Halaman ini akan dihubungkan ke database dengan pemeriksaan hak akses sesuai peran. Data belum ditampilkan sebelum fungsi backend siap.</p><button className="owner-back-button" onClick={() => setActive("overview")}>Kembali ke Ringkasan</button></div></section>}
+        </> : active === "sessions" ? <section className="owner-panel owner-module-placeholder"><div className="owner-panel-heading"><div><h3>Kontrol Sesi FT 5K</h3><p>Buka/tutup pendaftaran manual atau gunakan jadwal otomatis</p></div><span className="owner-data-tag">DATABASE LIVE</span></div><div style={{padding:18}}><div style={{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center",marginBottom:16}}><input type="date" value={operationalDateInput} onChange={e=>setOperationalDateInput(e.target.value)} style={{padding:10,borderRadius:7,border:"1px solid #31445b",background:"#0d1724",color:"#eaf1f7"}}/><button className="owner-back-button" disabled={moduleBusy} onClick={generateSessions}>Buat Sesi Harian</button><button className="owner-back-button" disabled={moduleBusy} onClick={()=>ownerApi("/api/owner/sessions").then(r=>setSessionRows(r.sessions||[])).catch(e=>setModuleMessage(e.message))}>Muat Ulang</button></div>{moduleMessage&&<p className="form-note" role="status">{moduleMessage}</p>}{moduleBusy&&<p className="form-note">Memproses...</p>}<div style={{display:"grid",gap:9}}>{sessionRows.map(s=><div key={s.id} style={{display:"grid",gridTemplateColumns:"minmax(0,1fr) auto",gap:12,alignItems:"center",padding:13,border:"1px solid #293b50",borderRadius:9,background:"#0d1724"}}><div><b style={{display:"block",fontSize:12}}>{s.session_name}</b><small style={{color:"#8ea1b5"}}>{s.operational_date} · {new Date(s.starts_at).toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit",timeZone:"Asia/Jakarta"})} WIB · {s.reserved_teams}/{s.max_teams} tim · {s.display_status}</small></div><div style={{display:"flex",gap:5,flexWrap:"wrap",justifyContent:"flex-end"}}>{["auto","open","closed"].map(mode=><button key={mode} disabled={moduleBusy||s.registration_mode===mode} onClick={()=>changeSessionMode(s.id,mode)} style={{padding:"7px 9px",borderRadius:6,border:"1px solid #345044",background:s.registration_mode===mode?"#1c4b3c":"#142333",color:s.registration_mode===mode?"#55e6b0":"#c3d1df",fontSize:9,fontWeight:800}}>{mode==="auto"?"AUTO":mode==="open"?"BUKA":"TUTUP"}</button>)}</div></div>)}</div>{!sessionRows.length&&!moduleBusy&&<p className="form-note">Belum ada sesi di database untuk dimuat.</p>}</div></section> : <section className="owner-panel owner-module-placeholder"><div className="owner-panel-heading"><div><h3>Modul {activeLabel}</h3><p>Area kerja {role === "owner" ? "Owner" : "Admin"}</p></div><span className="owner-data-tag">DALAM PENGEMBANGAN</span></div><div className="owner-empty"><span>{items.find(([key])=>key===active)?.[2]}</span><b>Modul {activeLabel} sedang disiapkan</b><p>Halaman ini akan dihubungkan ke database dengan pemeriksaan hak akses sesuai peran. Data belum ditampilkan sebelum fungsi backend siap.</p><button className="owner-back-button" onClick={() => setActive("overview")}>Kembali ke Ringkasan</button></div></section>}
         <footer className="owner-footer"><span>© {new Date().getFullYear()} FT SWEBE · CONTROL CENTER</span><span>SECURE ADMIN WORKSPACE</span></footer>
       </div>
     </main>
