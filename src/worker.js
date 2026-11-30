@@ -107,6 +107,50 @@ export default {
         if (!rows[0] || !["owner","admin"].includes(rows[0].role)) return { error: json({ ok:false, error:"Akses khusus Owner dan Admin." }, 403) };
         return { supabaseUrl, secretKey, accessToken, user, staff: rows[0] };
       };
+      if (url.pathname === "/api/public/register" && request.method === "POST") {
+        try {
+          const supabaseUrl=env.SUPABASE_URL, secretKey=env.SUPABASE_SECRET_KEY;
+          if(!supabaseUrl||!secretKey) return json({ok:false,error:"Server belum dikonfigurasi."},503);
+          const body=await request.json();
+          const sessionId=String(body.sessionId||"");
+          const teamName=String(body.teamName||"").trim();
+          const captainName=String(body.captainName||"").trim();
+          const whatsapp=String(body.whatsapp||"").trim().replace(/[^0-9+]/g,"");
+          if(!/^[0-9a-f-]{36}$/i.test(sessionId)||teamName.length<2||teamName.length>60||captainName.length<2||captainName.length>60||whatsapp.replace(/\D/g,"").length<9||whatsapp.length>20) return json({ok:false,error:"Lengkapi nama tim, nama kapten, dan nomor WhatsApp yang valid."},400);
+          const headers={apikey:secretKey,authorization:"Bearer "+secretKey,"content-type":"application/json"};
+          let userId=null;
+          const authHeader=request.headers.get("authorization")||"";
+          if(authHeader.startsWith("Bearer ")){
+            const token=authHeader.slice(7);
+            const ur=await fetch(new URL("/auth/v1/user",supabaseUrl),{headers:{apikey:secretKey,authorization:"Bearer "+token},signal:AbortSignal.timeout(8000)});
+            if(!ur.ok) return json({ok:false,error:"Sesi login tidak valid. Silakan login ulang atau daftar sebagai Guest."},401);
+            const user=await ur.json(); userId=user.id;
+          }
+          const sq=new URL("/rest/v1/session_availability",supabaseUrl);
+          sq.searchParams.set("select","id,display_status,reserved_teams,max_teams,category");
+          sq.searchParams.set("id","eq."+sessionId); sq.searchParams.set("limit","1");
+          const ss=await fetch(sq,{headers,signal:AbortSignal.timeout(8000)});
+          if(!ss.ok) return json({ok:false,error:"Gagal memeriksa ketersediaan sesi."},502);
+          const sessions=await ss.json(), selected=sessions[0];
+          if(!selected) return json({ok:false,error:"Sesi tidak ditemukan."},404);
+          if(selected.display_status!=="OPEN"||Number(selected.reserved_teams)>=Number(selected.max_teams)) return json({ok:false,error:"Sesi sudah ditutup atau slot telah penuh. Silakan pilih sesi lain."},409);
+          const codeBytes=crypto.getRandomValues(new Uint8Array(9));
+          const code=Array.from(codeBytes,b=>b.toString(16).padStart(2,"0")).join("").toUpperCase();
+          const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(code));
+          const guestHash=userId?null:Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");
+          const teamRes=await fetch(new URL("/rest/v1/teams",supabaseUrl),{method:"POST",headers:{...headers,Prefer:"return=representation"},body:JSON.stringify({team_name:teamName,captain_name:captainName,whatsapp,created_by:userId}),signal:AbortSignal.timeout(10000)});
+          if(!teamRes.ok){const d=await teamRes.text();return json({ok:false,error:"Gagal menyimpan data tim: "+d.slice(0,300)},502);}
+          const team=(await teamRes.json())[0];
+          const registrationCode="SWB-"+code.slice(0,8);
+          const regRes=await fetch(new URL("/rest/v1/registrations",supabaseUrl),{method:"POST",headers:{...headers,Prefer:"return=representation"},body:JSON.stringify({registration_code:registrationCode,team_id:team.id,session_id:sessionId,user_id:userId,fee_amount:5000,status:"pending",guest_code_hash:guestHash,payment_expires_at:new Date(Date.now()+15*60*1000).toISOString()}),signal:AbortSignal.timeout(10000)});
+          if(!regRes.ok){await fetch(new URL("/rest/v1/teams?id=eq."+team.id,supabaseUrl),{method:"DELETE",headers});const d=await regRes.text();return json({ok:false,error:"Gagal menyimpan pendaftaran: "+d.slice(0,300)},502);}
+          const registration=(await regRes.json())[0];
+          const payRes=await fetch(new URL("/rest/v1/payment_transactions",supabaseUrl),{method:"POST",headers:{...headers,Prefer:"return=minimal"},body:JSON.stringify({registration_id:registration.id,provider:"manual_qris",provider_reference:null,amount:5000,status:"pending"}),signal:AbortSignal.timeout(10000)});
+          if(!payRes.ok){await fetch(new URL("/rest/v1/registrations?id=eq."+registration.id,supabaseUrl),{method:"DELETE",headers});await fetch(new URL("/rest/v1/teams?id=eq."+team.id,supabaseUrl),{method:"DELETE",headers});const d=await payRes.text();return json({ok:false,error:"Data pendaftaran tersimpan, tetapi transaksi pembayaran gagal dibuat: "+d.slice(0,300)},502);}
+          return json({ok:true,registration:{id:registration.id,code:registrationCode,teamName,sessionId,fee:5000,status:"pending",member:!!userId,guestAccessCode:userId?null:code},message:"Pendaftaran berhasil dibuat. Pembayaran masih menunggu konfirmasi."},201);
+        } catch(e) { return json({ok:false,error:"Terjadi kendala saat memproses pendaftaran: "+String(e?.message||e)},502); }
+      }
+
       const staffApi = url.pathname.startsWith("/api/owner/");
       if (staffApi) {
         try {
