@@ -38,12 +38,21 @@ function LoginModal({ onClose }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [showForgot, setShowForgot] = useState(false);
+  const [accountMode, setAccountMode] = useState("login");
+  const [showPassword, setShowPassword] = useState(false);
   const handleResetRequest = async () => {
     if (!email) { setMessage("Masukkan email akun Owner terlebih dahulu."); return; }
     setBusy(true); setMessage("");
     const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin });
     setBusy(false);
     setMessage(error ? error.message : "Jika email terdaftar, tautan reset password akan dikirim. Periksa Inbox atau Spam.");
+  };
+  const handleRegister = async (e) => {
+    e.preventDefault();
+    setBusy(true); setMessage("");
+    const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: window.location.origin } });
+    setBusy(false);
+    setMessage(error ? error.message : (data.session ? "Akun berhasil dibuat dan kamu sudah masuk." : "Pendaftaran berhasil. Silakan buka email untuk verifikasi akun sebelum masuk."));
   };
   const handleLogin = async (e) => {
     e.preventDefault();
