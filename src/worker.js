@@ -183,7 +183,6 @@ export default {
           if (url.pathname === "/api/owner/whatsapp" && request.method === "GET") {
             const sessionUrl=new URL("/rest/v1/sessions",ctx.supabaseUrl);
             sessionUrl.searchParams.set("select","id,session_name,operational_date,starts_at,max_teams");
-            sessionUrl.searchParams.set("category","eq.FT 5K");
             sessionUrl.searchParams.set("order","operational_date.desc,starts_at.asc");
             sessionUrl.searchParams.set("limit","100");
             const detailUrl=new URL("/rest/v1/session_private_details",ctx.supabaseUrl);
