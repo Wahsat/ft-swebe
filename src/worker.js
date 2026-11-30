@@ -159,7 +159,7 @@ export default {
             const email=String(body.email||"").trim().toLowerCase();
             const password=String(body.password||"");
             const displayName=String(body.displayName||"").trim();
-            if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || password.length<8 || !displayName) return json({ok:false,error:"Nama, email valid, dan password minimal 8 karakter wajib diisi."},400);
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length<8 || !displayName) return json({ok:false,error:"Nama, email valid, dan password minimal 8 karakter wajib diisi."},400);
             const create=await fetch(new URL("/auth/v1/admin/users",ctx.supabaseUrl),{method:"POST",headers:{apikey:ctx.secretKey,authorization:"Bearer "+ctx.secretKey,"content-type":"application/json"},body:JSON.stringify({email,password,email_confirm:true,user_metadata:{full_name:displayName}}),signal:AbortSignal.timeout(10000)});
             const created=await create.json();
             if (!create.ok) return json({ok:false,error:created.msg||created.message||created.error_description||"Gagal membuat akun Admin."},400);
