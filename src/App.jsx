@@ -111,19 +111,55 @@ function AdminChatWidget() {
   </div>;
 }
 
-function DashboardPreview({ onClose, role, displayName, email, onSignOut }) {
-  const ownerItems = ["Ringkasan", "Peserta", "Kontrol Sesi", "Pembayaran", "Link WhatsApp", "Manajemen Admin", "Saldo & Transaksi", "Promo Member", "SWEBE Shop", "Tour Offline", "Pengaturan Website", "Audit Aktivitas"];
-  const adminItems = ["Ringkasan", "Peserta", "Kontrol Sesi", "Pembayaran", "Link WhatsApp"];
-  const items = role === "owner" ? ownerItems : adminItems;
-  return <div className="modal-backdrop" onClick={onClose}><section className="modal dashboard-modal" onClick={e => e.stopPropagation()}>
-    <button className="modal-close" onClick={onClose}>×</button>
-    <div className="eyebrow">PANEL PENGELOLA · {role === "owner" ? "OWNER" : "ADMIN"}</div>
-    <h2>Dashboard FT SWEBE</h2>
-    <p className="muted">{displayName || email} · Hak akses {role === "owner" ? "Owner" : "Admin"}</p>
-    <div className="dashboard-grid">{items.map((item, i) => <div className="dash-item" key={item}><span className="dash-icon">{String(i + 1).padStart(2, "0")}</span><b>{item}</b><span className="muted">›</span></div>)}</div>
-    <p className="form-note">Kerangka dashboard dibatasi sesuai peran akun. Fitur pengelolaan tiap menu akan diaktifkan bertahap setelah API dan aturan akses datanya selesai.</p>
-    <button className="btn btn-outline btn-wide" onClick={onSignOut}>Keluar dari akun pengelola</button>
-  </section></div>;
+function OwnerDashboard({ role, displayName, email, onSignOut }) {
+  const ownerItems = [
+    ["overview", "Ringkasan", "▦"], ["participants", "Peserta", "♙"], ["sessions", "Kontrol Sesi", "◷"],
+    ["payments", "Pembayaran", "↗"], ["whatsapp", "Link WhatsApp", "☏"], ["admins", "Manajemen Admin", "♧"],
+    ["wallet", "Saldo & Transaksi", "▤"], ["promo", "Promo Member", "✦"], ["shop", "SWEBE Shop", "◇"],
+    ["offline", "Tour Offline", "⚑"], ["settings", "Pengaturan Website", "⚙"], ["audit", "Audit Aktivitas", "≡"]
+  ];
+  const adminKeys = new Set(["overview","participants","sessions","payments","whatsapp"]);
+  const items = role === "owner" ? ownerItems : ownerItems.filter(([key]) => adminKeys.has(key));
+  const [active, setActive] = useState("overview");
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [today, setToday] = useState(() => new Intl.DateTimeFormat("id-ID",{dateStyle:"full",timeZone:"Asia/Jakarta"}).format(new Date()));
+  useEffect(() => {
+    const timer = setInterval(() => setToday(new Intl.DateTimeFormat("id-ID",{dateStyle:"full",timeZone:"Asia/Jakarta"}).format(new Date())), 60000);
+    return () => clearInterval(timer);
+  }, []);
+  const activeLabel = items.find(([key]) => key === active)?.[1] || "Ringkasan";
+  return <div className="owner-layout">
+    <aside className={"owner-sidebar" + (sidebarOpen ? " is-open" : "")}>
+      <div className="owner-brand"><span className="brand-mark">S</span><div><b>SWEBE</b><small>CONTROL CENTER</small></div></div>
+      <div className="owner-profile"><div className="owner-avatar">{(displayName || email || "O").slice(0,1).toUpperCase()}</div><div><b>{displayName || "Pengelola"}</b><small>{role === "owner" ? "OWNER" : "ADMIN"}</small></div></div>
+      <div className="owner-nav-label">MENU UTAMA</div>
+      <nav className="owner-menu">{items.map(([key,label,icon]) => <button key={key} className={active === key ? "selected" : ""} onClick={() => {setActive(key);setSidebarOpen(false);}}><span className="owner-menu-icon">{icon}</span>{label}{active === key && <i />}</button>)}</nav>
+      <div className="owner-sidebar-bottom"><span>FT SWEBE · ADMINISTRATION</span><button onClick={onSignOut}>↪ Keluar akun</button></div>
+    </aside>
+    {sidebarOpen && <button className="owner-sidebar-scrim" aria-label="Tutup menu" onClick={() => setSidebarOpen(false)} />}
+    <main className="owner-main">
+      <header className="owner-topbar"><button className="owner-menu-toggle" onClick={() => setSidebarOpen(v => !v)} aria-label="Buka menu">☰</button><div className="owner-breadcrumb"><span>SWEBE PORTAL</span><b>/ {activeLabel}</b></div><div className="owner-top-right"><span className="owner-live-dot" /> SISTEM AKTIF <div className="owner-top-avatar">{(displayName || email || "O").slice(0,1).toUpperCase()}</div></div></header>
+      <div className="owner-content">
+        <div className="owner-page-heading"><div><div className="eyebrow">PANEL PENGELOLA · {role === "owner" ? "OWNER" : "ADMIN"}</div><h1>{active === "overview" ? "Dashboard Overview" : activeLabel}</h1><p>{active === "overview" ? "Pantau aktivitas dan performa FT SWEBE dari satu tempat." : "Kelola " + activeLabel.toLowerCase() + " FT SWEBE melalui panel pengelola."}</p></div><div className="owner-date"><small>HARI INI</small><b>{today}</b></div></div>
+        {active === "overview" ? <>
+          <div className="owner-welcome"><div><span>WELCOME BACK</span><h2>{displayName || "Pengelola"} 👋</h2><p>Berikut ringkasan operasional FT SWEBE. Statistik akan tampil otomatis setelah modul database diaktifkan.</p></div><div className="owner-welcome-mark">FT<span>SWEBE</span></div></div>
+          <div className="owner-section-title"><div><h2>Ringkasan utama</h2><p>Statistik operasional turnamen</p></div><span className="owner-data-tag">MENUNGGU INTEGRASI DATA</span></div>
+          <div className="owner-stat-grid">
+            <article className="owner-stat-card"><span className="owner-stat-icon green">♙</span><small>TOTAL PESERTA</small><b>—</b><em>Data belum terhubung</em></article>
+            <article className="owner-stat-card"><span className="owner-stat-icon blue">◷</span><small>SESI AKTIF</small><b>—</b><em>Data belum terhubung</em></article>
+            <article className="owner-stat-card"><span className="owner-stat-icon purple">↗</span><small>PEMBAYARAN</small><b>—</b><em>Data belum terhubung</em></article>
+            <article className="owner-stat-card"><span className="owner-stat-icon gold">Rp</span><small>TOTAL PEMASUKAN</small><b>—</b><em>Data belum terhubung</em></article>
+          </div>
+          <div className="owner-overview-grid">
+            <section className="owner-panel"><div className="owner-panel-heading"><div><h3>Aktivitas terbaru</h3><p>Catatan kegiatan sistem</p></div><span>LIVE</span></div><div className="owner-empty"><span>▤</span><b>Belum ada aktivitas untuk ditampilkan</b><p>Aktivitas pendaftaran, pembayaran, dan perubahan sesi akan muncul di sini.</p></div></section>
+            <section className="owner-panel"><div className="owner-panel-heading"><div><h3>Akses cepat</h3><p>Menu yang sering digunakan</p></div></div><div className="owner-quick-list">{items.filter(([key]) => ["participants","sessions","payments","admins"].includes(key)).map(([key,label,icon]) => <button key={key} onClick={() => setActive(key)}><span>{icon}</span><b>{label}</b><i>↗</i></button>)}</div></section>
+          </div>
+          <div className="owner-bottom-note"><span>ⓘ</span><p><b>Informasi:</b> Angka statistik belum diisi dengan data contoh. Setelah integrasi database selesai, ringkasan peserta, sesi, pembayaran, dan pemasukan akan ditampilkan di sini.</p></div>
+        </> : <section className="owner-panel owner-module-placeholder"><div className="owner-panel-heading"><div><h3>Modul {activeLabel}</h3><p>Area kerja {role === "owner" ? "Owner" : "Admin"}</p></div><span className="owner-data-tag">DALAM PENGEMBANGAN</span></div><div className="owner-empty"><span>{items.find(([key])=>key===active)?.[2]}</span><b>Modul {activeLabel} sedang disiapkan</b><p>Halaman ini akan dihubungkan ke database dengan pemeriksaan hak akses sesuai peran. Data belum ditampilkan sebelum fungsi backend siap.</p><button className="owner-back-button" onClick={() => setActive("overview")}>Kembali ke Ringkasan</button></div></section>}
+        <footer className="owner-footer"><span>© {new Date().getFullYear()} FT SWEBE · CONTROL CENTER</span><span>SECURE ADMIN WORKSPACE</span></footer>
+      </div>
+    </main>
+  </div>;
 }
 
 export default function App() {
@@ -182,6 +218,7 @@ export default function App() {
     const timer = setInterval(() => setClock(new Intl.DateTimeFormat("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(new Date())), 30000);
     return () => clearInterval(timer);
   }, []);
+  if (staffAccount) return <OwnerDashboard {...staffAccount} onSignOut={async () => { await supabase.auth.signOut(); setStaffAccount(null); setModal(""); }} />;
   return <div className="app-shell">
     <Header onLogin={() => setModal("login")} onNavigate={openPanel} />
     <main>
@@ -200,7 +237,6 @@ export default function App() {
     <footer><div className="container footer-row"><Brand /><span>© {new Date().getFullYear()} SWEBE PORTAL · Powered by KFF Boyolali.</span><button className="footer-admin" onClick={() => setModal("dashboard")}>Panel Pengelola</button></div></footer>
     {modal === "login" && <LoginModal onClose={() => setModal("")} onAuthenticated={(account) => { setStaffAccount(account); setModal("dashboard"); }} />}
     {recoveryMode && <div className="modal-backdrop"><section className="modal"><div className="eyebrow">PEMULIHAN AKUN</div><h2>Buat password baru</h2><p className="muted">Masukkan password baru untuk akun Owner.</p><form onSubmit={saveNewPassword}><label>Password baru<input type="password" minLength={8} value={newPassword} onChange={e => setNewPassword(e.target.value)} required /></label><button className="btn btn-primary btn-wide">Simpan password baru</button></form>{recoveryMessage && <p className="form-note">{recoveryMessage}</p>}</section></div> }
-    {modal === "dashboard" && staffAccount && <DashboardPreview {...staffAccount} onClose={() => setModal("")} onSignOut={async () => { await supabase.auth.signOut(); setStaffAccount(null); setModal(""); }} />}
     <AdminChatWidget />
   </div>;
 }
