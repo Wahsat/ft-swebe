@@ -68,7 +68,7 @@ export default {
           if (!roleResponse.ok) {
             return json({
               ok: false,
-              error: "Pemeriksaan hak akses pengelola gagal.",
+              error: "Pemeriksaan hak akses pengelola gagal (HTTP " + roleResponse.status + ").",
               upstreamStatus: roleResponse.status,
             }, 502);
           }
