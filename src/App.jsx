@@ -37,6 +37,14 @@ function LoginModal({ onClose }) {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [showForgot, setShowForgot] = useState(false);
+  const handleResetRequest = async () => {
+    if (!email) { setMessage("Masukkan email akun Owner terlebih dahulu."); return; }
+    setBusy(true); setMessage("");
+    const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin });
+    setBusy(false);
+    setMessage(error ? error.message : "Jika email terdaftar, tautan reset password akan dikirim. Periksa Inbox atau Spam.");
+  };
   const handleLogin = async (e) => {
     e.preventDefault();
     setBusy(true);
@@ -50,7 +58,7 @@ function LoginModal({ onClose }) {
     <div className="eyebrow">AKUN FT SWEBE</div><h2>Selamat datang</h2><p className="muted">Pilih cara masuk atau mendaftar.</p>
     <div className="tabs"><button className={mode === "member" ? "active" : ""} onClick={() => setMode("member")}>Member</button><button className={mode === "guest" ? "active" : ""} onClick={() => setMode("guest")}>Guest</button></div>
     {mode === "member" ? <form onSubmit={handleLogin}>
-      <label>Email<input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="nama@email.com" required /></label><label>Password<input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Masukkan password" required /></label><button className="btn btn-primary btn-wide" disabled={busy}>{busy ? "Memproses..." : "Masuk sebagai Member"}</button>{message && <p className="form-note" role="status">{message}</p>}<p className="form-note">Member wajib memverifikasi email untuk mengaktifkan akun.</p>
+      <label>Email<input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="nama@email.com" required /></label><label>Password<input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Masukkan password" required /></label><button className="btn btn-primary btn-wide" disabled={busy}>{busy ? "Memproses..." : "Masuk sebagai Member"}</button>{message && <p className="form-note" role="status">{message}</p>}<button type="button" className="footer-admin" onClick={() => setShowForgot(v => !v)}>Lupa password?</button>{showForgot && <button type="button" className="btn btn-outline btn-wide" disabled={busy} onClick={handleResetRequest}>{busy ? "Mengirim..." : "Kirim tautan reset ke email"}</button>}<p className="form-note">Member wajib memverifikasi email untuk mengaktifkan akun.</p>
     </form> : <div className="guest-panel"><p>Ingin ikut turnamen tanpa membuat akun? Kamu bisa mendaftar sebagai Guest menggunakan data tim dan nomor WhatsApp.</p><button className="btn btn-primary btn-wide" onClick={() => alert("Form Guest akan dibuat pada tahap berikutnya.")}>Lanjut sebagai Guest</button></div>}
     <p className="form-note">Login Owner dan Admin menggunakan akun pengelola khusus.</p>
   </section></div>;
@@ -90,8 +98,23 @@ function DashboardPreview({ onClose }) {
 export default function App() {
   const [modal, setModal] = useState("");
   const [activePanel, setActivePanel] = useState("");
+  const [recoveryMode, setRecoveryMode] = useState(false);
+  const [newPassword, setNewPassword] = useState("");
+  const [recoveryMessage, setRecoveryMessage] = useState("");
   const openPanel = (panel) => setActivePanel(panel);
 
+  useEffect(() => {
+    const { data: listener } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "PASSWORD_RECOVERY") { setRecoveryMode(true); setModal(""); }
+    });
+    return () => listener.subscription.unsubscribe();
+  }, []);
+  const saveNewPassword = async (e) => {
+    e.preventDefault(); setRecoveryMessage("");
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    setRecoveryMessage(error ? error.message : "Password Owner berhasil diperbarui. Silakan masuk kembali.");
+    if (!error) { setRecoveryMode(false); setNewPassword(""); await supabase.auth.signOut(); }
+  };
   // Saat halaman pertama kali dibuka atau di-refresh, arahkan langsung ke pilihan sesi FT 5K.
   useEffect(() => {
     if ("scrollRestoration" in window.history) {
@@ -131,6 +154,7 @@ export default function App() {
     </main>
     <footer><div className="container footer-row"><Brand /><span>© {new Date().getFullYear()} SWEBE PORTAL · Powered by KFF Boyolali.</span><button className="footer-admin" onClick={() => setModal("dashboard")}>Panel Pengelola</button></div></footer>
     {modal === "login" && <LoginModal onClose={() => setModal("")} />}
+    {recoveryMode && <div className="modal-backdrop"><section className="modal"><div className="eyebrow">PEMULIHAN AKUN</div><h2>Buat password baru</h2><p className="muted">Masukkan password baru untuk akun Owner.</p><form onSubmit={saveNewPassword}><label>Password baru<input type="password" minLength={8} value={newPassword} onChange={e => setNewPassword(e.target.value)} required /></label><button className="btn btn-primary btn-wide">Simpan password baru</button></form>{recoveryMessage && <p className="form-note">{recoveryMessage}</p>}</section></div> }
     {modal === "dashboard" && <DashboardPreview onClose={() => setModal("")} />}
     <AdminChatWidget />
   </div>;
