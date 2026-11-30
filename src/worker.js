@@ -149,7 +149,7 @@ export default {
             q.searchParams.set("order","starts_at.asc");
             q.searchParams.set("limit","100");
             const r = await fetch(q, { headers, signal: AbortSignal.timeout(8000) });
-            if (!r.ok) return json({ok:false,error:"Gagal mengambil jadwal sesi."},502);
+            if (!r.ok) { const detail = await r.text(); return json({ok:false,error:"Gagal mengambil jadwal sesi.",upstreamStatus:r.status,details:detail.slice(0,700)},502); }
             return json({ok:true,sessions:await r.json()});
           }
           if (url.pathname === "/api/owner/session-mode" && request.method === "POST") {
