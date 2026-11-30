@@ -83,6 +83,95 @@ export default {
         }
       }
 
+
+      const staffContext = async () => {
+        const supabaseUrl = env.SUPABASE_URL;
+        const secretKey = env.SUPABASE_SECRET_KEY;
+        const authHeader = request.headers.get("authorization") || "";
+        const accessToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : "";
+        if (!supabaseUrl || !secretKey || !accessToken) return { error: json({ ok:false, error:"Sesi atau konfigurasi server tidak tersedia." }, 401) };
+        const userResponse = await fetch(new URL("/auth/v1/user", supabaseUrl), {
+          headers: { apikey: secretKey, authorization: "Bearer " + accessToken },
+          signal: AbortSignal.timeout(8000),
+        });
+        if (!userResponse.ok) return { error: json({ ok:false, error:"Sesi login tidak valid." }, 401) };
+        const user = await userResponse.json();
+        const roleUrl = new URL("/rest/v1/staff_roles", supabaseUrl);
+        roleUrl.searchParams.set("select", "role,display_name");
+        roleUrl.searchParams.set("user_id", "eq." + user.id);
+        roleUrl.searchParams.set("is_active", "eq.true");
+        roleUrl.searchParams.set("limit", "1");
+        const roleResponse = await fetch(roleUrl, { headers: { apikey: secretKey, authorization: "Bearer " + secretKey }, signal: AbortSignal.timeout(8000) });
+        if (!roleResponse.ok) return { error: json({ ok:false, error:"Gagal memeriksa peran pengelola." }, 502) };
+        const rows = await roleResponse.json();
+        if (!rows[0] || !["owner","admin"].includes(rows[0].role)) return { error: json({ ok:false, error:"Akses khusus Owner dan Admin." }, 403) };
+        return { supabaseUrl, secretKey, user, staff: rows[0] };
+      };
+      const staffApi = url.pathname.startsWith("/api/owner/");
+      if (staffApi) {
+        try {
+          const ctx = await staffContext();
+          if (ctx.error) return ctx.error;
+          const headers = { apikey: ctx.secretKey, authorization: "Bearer " + ctx.secretKey, "content-type": "application/json" };
+          if (url.pathname === "/api/owner/overview" && request.method === "GET") {
+            const base = new URL("/rest/v1/", ctx.supabaseUrl);
+            const count = async (table, query = {}) => {
+              const u = new URL(table, base);
+              u.searchParams.set("select", "id");
+              for (const [k,v] of Object.entries(query)) u.searchParams.set(k,v);
+              const r = await fetch(u, { headers: { ...headers, Prefer:"count=exact", Range:"0-0" }, signal: AbortSignal.timeout(8000) });
+              if (!r.ok) throw new Error("Gagal membaca " + table);
+              const range = r.headers.get("content-range") || "*/0";
+              return Number(range.split("/")[1]) || 0;
+            };
+            const [participants, activeSessions, paidPayments] = await Promise.all([
+              count("registrations", { status:"in.(confirmed,pending)" }),
+              count("sessions", { status:"eq.open" }),
+              count("payment_transactions", { status:"eq.paid" })
+            ]);
+            const payUrl = new URL("/rest/v1/payment_transactions", ctx.supabaseUrl);
+            payUrl.searchParams.set("select","amount");
+            payUrl.searchParams.set("status","eq.paid");
+            const payRes = await fetch(payUrl, { headers, signal: AbortSignal.timeout(8000) });
+            if (!payRes.ok) throw new Error("Gagal membaca pemasukan");
+            const payments = await payRes.json();
+            const auditUrl = new URL("/rest/v1/audit_logs", ctx.supabaseUrl);
+            auditUrl.searchParams.set("select","id,action,target_type,created_at");
+            auditUrl.searchParams.set("order","created_at.desc");
+            auditUrl.searchParams.set("limit","6");
+            const auditRes = await fetch(auditUrl, { headers, signal: AbortSignal.timeout(8000) });
+            const activity = auditRes.ok ? await auditRes.json() : [];
+            return json({ ok:true, stats:{ participants, activeSessions, paidPayments, revenue:payments.reduce((sum,p)=>sum+Number(p.amount||0),0) }, activity });
+          }
+          if (url.pathname === "/api/owner/sessions" && request.method === "GET") {
+            const q = new URL("/rest/v1/session_availability", ctx.supabaseUrl);
+            q.searchParams.set("select","id,category,session_name,operational_date,starts_at,registration_opens_at,registration_closes_at,max_teams,registration_mode,reserved_teams,available_slots,display_status");
+            q.searchParams.set("order","starts_at.asc");
+            q.searchParams.set("limit","100");
+            const r = await fetch(q, { headers, signal: AbortSignal.timeout(8000) });
+            if (!r.ok) return json({ok:false,error:"Gagal mengambil jadwal sesi."},502);
+            return json({ok:true,sessions:await r.json()});
+          }
+          if (url.pathname === "/api/owner/session-mode" && request.method === "POST") {
+            const body = await request.json();
+            if (!body.sessionId || !["auto","open","closed"].includes(body.mode)) return json({ok:false,error:"Data sesi atau mode tidak valid."},400);
+            const r = await fetch(new URL("/rest/v1/rpc/set_session_mode",ctx.supabaseUrl), { method:"POST", headers, body:JSON.stringify({p_session_id:body.sessionId,p_mode:body.mode}), signal:AbortSignal.timeout(8000) });
+            if (!r.ok) return json({ok:false,error:"Gagal mengubah mode sesi. Periksa izin fungsi database."},502);
+            return json({ok:true});
+          }
+          if (url.pathname === "/api/owner/generate-sessions" && request.method === "POST") {
+            const body = await request.json();
+            if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(body.operationalDate || "")) return json({ok:false,error:"Tanggal operasional tidak valid."},400);
+            const r = await fetch(new URL("/rest/v1/rpc/generate_daily_sessions",ctx.supabaseUrl), { method:"POST", headers, body:JSON.stringify({p_operational_date:body.operationalDate}), signal:AbortSignal.timeout(12000) });
+            if (!r.ok) return json({ok:false,error:"Gagal membuat sesi harian."},502);
+            return json({ok:true,created:await r.json()});
+          }
+          return json({ok:false,error:"Endpoint pengelola tidak ditemukan."},404);
+        } catch (error) {
+          return json({ok:false,error:error?.message || "Terjadi kesalahan server."},502);
+        }
+      }
+
       if (url.pathname === "/api/supabase-health" && request.method === "GET") {
         const supabaseUrl = env.SUPABASE_URL;
         const secretKey = env.SUPABASE_SECRET_KEY;
