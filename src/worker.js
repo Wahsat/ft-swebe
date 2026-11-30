@@ -36,8 +36,15 @@ export default {
         const authHeader = request.headers.get("authorization") || "";
         const accessToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : "";
 
-        if (!supabaseUrl || !secretKey || !accessToken) {
-          return json({ ok: false, error: "Sesi login tidak tersedia." }, 401);
+        if (!supabaseUrl || !secretKey) {
+          return json({
+            ok: false,
+            error: "Konfigurasi server Supabase belum lengkap.",
+            diagnostics: { hasUrl: Boolean(supabaseUrl), hasSecret: Boolean(secretKey), hasAccessToken: Boolean(accessToken) },
+          }, 503);
+        }
+        if (!accessToken) {
+          return json({ ok: false, error: "Token sesi login tidak diterima. Silakan keluar lalu masuk kembali." }, 401);
         }
 
         try {
