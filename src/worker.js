@@ -62,7 +62,7 @@ export default {
           query.searchParams.set("is_active", "eq.true");
           query.searchParams.set("limit", "1");
           const roleResponse = await fetch(query, {
-            headers: { apikey: secretKey, authorization: "Bearer " + secretKey },
+            headers: { apikey: secretKey, authorization: "Bearer " + accessToken },
             signal: AbortSignal.timeout(8000),
           });
           if (!roleResponse.ok) {
