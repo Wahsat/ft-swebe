@@ -8,13 +8,13 @@ const sessions = [
 ];
 
 function Brand() {
-  return <div className="brand"><span className="brand-mark">S</span><span>FT <b>SWEBE</b></span></div>;
+  return <div className="brand"><span className="brand-mark">S</span><span><b>SWEBE PORTAL</b></span></div>;
 }
 
 function Header({ onLogin }) {
   return <header className="topbar"><div className="container nav">
     <a className="brand-link" href="#"><Brand /></a>
-    <nav><a href="#jadwal">Jadwal Tour</a><a href="#komunitas">Komunitas</a><a href="#tentang">Tentang</a></nav>
+    <nav className="portal-nav"><a href="#jadwal">JADWAL TOUR</a><a href="#offline">INFO OFFLINE BYL</a><a href="#komunitas">GRUB KOMUNITAS</a><a href="#shop">SWEBE SHOP</a><a href="#tentang">TENTANG</a></nav>
     <button className="btn btn-outline" onClick={onLogin}>Masuk / Daftar</button>
   </div></header>;
 }
@@ -74,6 +74,8 @@ export default function App() {
       <section className="schedule section" id="jadwal"><div className="container"><div className="section-heading"><div><div className="eyebrow">PILIH WAKTU MAINMU</div><h2>Jadwal <span>FT 5K</span></h2><p className="muted">Pilih sesi yang masih tersedia. Maksimal 12 tim untuk setiap sesi.</p></div><div className="live-time"><span className="pulse" /> WAKTU WIB <b>{clock}</b><small>{operationalDate}</small></div></div>
         <div className="session-grid">{sessions.map(s => <SessionCard key={s[0]} session={s} />)}</div><p className="demo-note">*Angka slot saat ini adalah data contoh untuk pratinjau desain, belum mengambil data Supabase.</p>
       </div></section>
+      <section className="portal-extra section" id="offline"><div className="container portal-extra-card"><div><div className="eyebrow">EVENT KOMUNITAS</div><h2>INFO OFFLINE <span>BYL</span></h2><p className="muted">Informasi turnamen offline, jadwal event, poster, dan pendaftaran akan tersedia di sini.</p></div><span className="portal-extra-tag">SEGERA HADIR</span></div></section>
+      <section className="portal-extra section" id="shop"><div className="container portal-extra-card"><div><div className="eyebrow">MERCHANDISE & KEBUTUHAN GAMING</div><h2>SWEBE <span>SHOP</span></h2><p className="muted">Katalog produk dan merchandise SWEBE akan ditampilkan di sini.</p></div><span className="portal-extra-tag">SEGERA HADIR</span></div></section>
       <section className="benefits section" id="tentang"><div className="container benefit-grid"><div><div className="eyebrow">KENAPA FT SWEBE?</div><h2>Satu arena.<br/><span>Banyak cerita.</span></h2><p className="muted">Ikut sebagai Guest atau Member. Member mendapatkan akses riwayat, saldo, dan program loyalitas.</p></div><div className="benefit-card"><b>01 / MUDAH DAFTAR</b><h3>Guest & Member</h3><p>Ikut turnamen tanpa wajib membuat akun, atau buat akun Member untuk menikmati fitur tambahan.</p></div><div className="benefit-card"><b>02 / SLOT TERJAGA</b><h3>12 Tim per Sesi</h3><p>Informasi kapasitas sesi akan diperbarui dari database saat sistem sudah terhubung.</p></div><div className="benefit-card"><b>03 / MEMBER REWARD</b><h3>10x + 1 Gratis</h3><p>Setiap 10 pendaftaran berbayar yang memenuhi syarat, Member memperoleh 1 tiket FT 5K gratis.</p></div></div></section>
       <section className="community section" id="komunitas"><div className="container community-box"><div><div className="eyebrow">GABUNG KOMUNITAS</div><h2>Ketemu di <span>arena.</span></h2><p className="muted">Ikuti informasi turnamen dan komunitas Free Fire Boyolali.</p></div><div className="community-links"><span>Grup Free Fire Boyolali</span><span>Grup FT by SWEBE</span><span>Saluran WA FT SWEBE</span></div></div></section>
     </main>
