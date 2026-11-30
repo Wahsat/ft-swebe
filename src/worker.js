@@ -143,6 +143,42 @@ export default {
             const activity = auditRes.ok ? await auditRes.json() : [];
             return json({ ok:true, stats:{ participants, activeSessions, paidPayments, revenue:payments.reduce((sum,p)=>sum+Number(p.amount||0),0) }, activity });
           }
+          if (url.pathname === "/api/owner/admins" && request.method === "GET") {
+            if (ctx.staff.role !== "owner") return json({ok:false,error:"Hanya Owner yang dapat mengelola Admin."},403);
+            const q = new URL("/rest/v1/staff_roles",ctx.supabaseUrl);
+            q.searchParams.set("select","user_id,role,display_name,is_active");
+            q.searchParams.set("order","display_name.asc");
+            const r = await fetch(q,{headers,signal:AbortSignal.timeout(8000)});
+            if (!r.ok) { const detail=await r.text(); return json({ok:false,error:"Gagal mengambil daftar Admin: "+detail.slice(0,500)},502); }
+            return json({ok:true,admins:await r.json()});
+          }
+          if (url.pathname === "/api/owner/admins" && request.method === "POST") {
+            if (ctx.staff.role !== "owner") return json({ok:false,error:"Hanya Owner yang dapat menambah Admin."},403);
+            const body=await request.json();
+            const email=String(body.email||"").trim().toLowerCase();
+            const password=String(body.password||"");
+            const displayName=String(body.displayName||"").trim();
+            if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || password.length<8 || !displayName) return json({ok:false,error:"Nama, email valid, dan password minimal 8 karakter wajib diisi."},400);
+            const create=await fetch(new URL("/auth/v1/admin/users",ctx.supabaseUrl),{method:"POST",headers:{apikey:ctx.secretKey,authorization:"Bearer "+ctx.secretKey,"content-type":"application/json"},body:JSON.stringify({email,password,email_confirm:true,user_metadata:{full_name:displayName}}),signal:AbortSignal.timeout(10000)});
+            const created=await create.json();
+            if (!create.ok) return json({ok:false,error:created.msg||created.message||created.error_description||"Gagal membuat akun Admin."},400);
+            const insert=await fetch(new URL("/rest/v1/staff_roles",ctx.supabaseUrl),{method:"POST",headers:{...headers,Prefer:"return=minimal"},body:JSON.stringify({user_id:created.id,role:"admin",display_name:displayName,is_active:true}),signal:AbortSignal.timeout(10000)});
+            if (!insert.ok) { const detail=await insert.text(); return json({ok:false,error:"Akun Auth dibuat tetapi pencatatan role gagal. Hubungi pengelola database. "+detail.slice(0,400)},502); }
+            return json({ok:true,message:"Akun Admin berhasil dibuat."});
+          }
+          if (url.pathname === "/api/owner/admins" && request.method === "PATCH") {
+            if (ctx.staff.role !== "owner") return json({ok:false,error:"Hanya Owner yang dapat mengubah Admin."},403);
+            const body=await request.json();
+            if (!body.userId || typeof body.isActive!=="boolean" || body.userId===ctx.user.id) return json({ok:false,error:"Data Admin tidak valid atau tidak boleh menonaktifkan akun sendiri."},400);
+            const q=new URL("/rest/v1/staff_roles",ctx.supabaseUrl);
+            q.searchParams.set("user_id","eq."+body.userId);
+            q.searchParams.set("role","eq.admin");
+            const r=await fetch(q,{method:"PATCH",headers:{...headers,Prefer:"return=representation"},body:JSON.stringify({is_active:body.isActive}),signal:AbortSignal.timeout(8000)});
+            if (!r.ok) { const detail=await r.text(); return json({ok:false,error:"Gagal mengubah status Admin: "+detail.slice(0,500)},502); }
+            const rows=await r.json();
+            if (!rows.length) return json({ok:false,error:"Admin tidak ditemukan."},404);
+            return json({ok:true});
+          }
           if (url.pathname === "/api/owner/sessions" && request.method === "GET") {
             const q = new URL("/rest/v1/session_availability", ctx.supabaseUrl);
             q.searchParams.set("select","id,category,session_name,operational_date,starts_at,registration_opens_at,registration_closes_at,max_teams,registration_mode,reserved_teams,available_slots,display_status");
