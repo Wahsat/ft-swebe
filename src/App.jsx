@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { supabase } from "./lib/supabase.js";
 
 const sessions = [
   ["12:00", "SIANG", 8], ["13:00", "SIANG", 5], ["14:00", "SIANG", 12],
@@ -32,12 +33,24 @@ function SessionCard({ session }) {
 
 function LoginModal({ onClose }) {
   const [mode, setMode] = useState("member");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const handleLogin = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setMessage("");
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    setBusy(false);
+    setMessage(error ? error.message : "Berhasil masuk. Sesi akun sudah terhubung.");
+  };
   return <div className="modal-backdrop" onClick={onClose}><section className="modal" onClick={e => e.stopPropagation()}>
     <button className="modal-close" onClick={onClose}>×</button>
     <div className="eyebrow">AKUN FT SWEBE</div><h2>Selamat datang</h2><p className="muted">Pilih cara masuk atau mendaftar.</p>
     <div className="tabs"><button className={mode === "member" ? "active" : ""} onClick={() => setMode("member")}>Member</button><button className={mode === "guest" ? "active" : ""} onClick={() => setMode("guest")}>Guest</button></div>
-    {mode === "member" ? <form onSubmit={e => { e.preventDefault(); alert("Login Member akan dihubungkan ke Supabase pada tahap berikutnya."); }}>
-      <label>Email<input type="email" placeholder="nama@email.com" required /></label><label>Password<input type="password" placeholder="Masukkan password" required /></label><button className="btn btn-primary btn-wide">Masuk sebagai Member</button><p className="form-note">Member wajib memverifikasi email untuk mengaktifkan akun.</p>
+    {mode === "member" ? <form onSubmit={handleLogin}>
+      <label>Email<input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="nama@email.com" required /></label><label>Password<input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Masukkan password" required /></label><button className="btn btn-primary btn-wide" disabled={busy}>{busy ? "Memproses..." : "Masuk sebagai Member"}</button>{message && <p className="form-note" role="status">{message}</p>}<p className="form-note">Member wajib memverifikasi email untuk mengaktifkan akun.</p>
     </form> : <div className="guest-panel"><p>Ingin ikut turnamen tanpa membuat akun? Kamu bisa mendaftar sebagai Guest menggunakan data tim dan nomor WhatsApp.</p><button className="btn btn-primary btn-wide" onClick={() => alert("Form Guest akan dibuat pada tahap berikutnya.")}>Lanjut sebagai Guest</button></div>}
     <p className="form-note">Login Owner dan Admin menggunakan akun pengelola khusus.</p>
   </section></div>;
