@@ -176,6 +176,23 @@ export default {
         }
       }
 
+      if (url.pathname === "/api/public/sessions" && request.method === "GET") {
+        const supabaseUrl = env.SUPABASE_URL;
+        const secretKey = env.SUPABASE_SECRET_KEY;
+        if (!supabaseUrl || !secretKey) return json({ok:false,error:"Konfigurasi server belum lengkap."},503);
+        try {
+          const q = new URL("/rest/v1/session_availability",supabaseUrl);
+          q.searchParams.set("select","id,category,session_name,operational_date,starts_at,max_teams,reserved_teams,available_slots,display_status");
+          q.searchParams.set("order","starts_at.asc");
+          q.searchParams.set("limit","100");
+          const response = await fetch(q,{headers:{apikey:secretKey,authorization:"Bearer "+secretKey},signal:AbortSignal.timeout(8000)});
+          if (!response.ok) return json({ok:false,error:"Gagal memuat jadwal sesi."},502);
+          return json({ok:true,sessions:await response.json()},{headers:{"cache-control":"no-store"}});
+        } catch {
+          return json({ok:false,error:"Tidak dapat memuat jadwal sesi."},502);
+        }
+      }
+
       if (url.pathname === "/api/supabase-health" && request.method === "GET") {
         const supabaseUrl = env.SUPABASE_URL;
         const secretKey = env.SUPABASE_SECRET_KEY;
