@@ -101,7 +101,7 @@ export default {
         roleUrl.searchParams.set("user_id", "eq." + user.id);
         roleUrl.searchParams.set("is_active", "eq.true");
         roleUrl.searchParams.set("limit", "1");
-        const roleResponse = await fetch(roleUrl, { headers: { apikey: secretKey, authorization: "Bearer " + secretKey }, signal: AbortSignal.timeout(8000) });
+        const roleResponse = await fetch(roleUrl, { headers: { apikey: secretKey, authorization: "Bearer " + accessToken }, signal: AbortSignal.timeout(8000) });
         if (!roleResponse.ok) return { error: json({ ok:false, error:"Gagal memeriksa peran pengelola." }, 502) };
         const rows = await roleResponse.json();
         if (!rows[0] || !["owner","admin"].includes(rows[0].role)) return { error: json({ ok:false, error:"Akses khusus Owner dan Admin." }, 403) };
