@@ -165,7 +165,7 @@ export default {
           }
           if (url.pathname === "/api/owner/generate-sessions" && request.method === "POST") {
             const body = await request.json();
-            if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(body.operationalDate || "")) return json({ok:false,error:"Tanggal operasional tidak valid."},400);
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(body.operationalDate || "")) return json({ok:false,error:"Tanggal operasional tidak valid."},400);
             const r = await fetch(new URL("/rest/v1/rpc/generate_daily_sessions",ctx.supabaseUrl), { method:"POST", headers, body:JSON.stringify({p_operational_date:body.operationalDate}), signal:AbortSignal.timeout(12000) });
             if (!r.ok) return json({ok:false,error:"Gagal membuat sesi harian."},502);
             return json({ok:true,created:await r.json()});
@@ -187,7 +187,7 @@ export default {
           q.searchParams.set("limit","100");
           const response = await fetch(q,{headers:{apikey:secretKey,authorization:"Bearer "+secretKey},signal:AbortSignal.timeout(8000)});
           if (!response.ok) return json({ok:false,error:"Gagal memuat jadwal sesi."},502);
-          return json({ok:true,sessions:await response.json()},{headers:{"cache-control":"no-store"}});
+          return json({ok:true,sessions:await response.json()});
         } catch {
           return json({ok:false,error:"Tidak dapat memuat jadwal sesi."},502);
         }
