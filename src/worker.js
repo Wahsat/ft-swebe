@@ -105,7 +105,7 @@ export default {
         if (!roleResponse.ok) return { error: json({ ok:false, error:"Gagal memeriksa peran pengelola." }, 502) };
         const rows = await roleResponse.json();
         if (!rows[0] || !["owner","admin"].includes(rows[0].role)) return { error: json({ ok:false, error:"Akses khusus Owner dan Admin." }, 403) };
-        return { supabaseUrl, secretKey, user, staff: rows[0] };
+        return { supabaseUrl, secretKey, accessToken, user, staff: rows[0] };
       };
       const staffApi = url.pathname.startsWith("/api/owner/");
       if (staffApi) {
@@ -166,7 +166,7 @@ export default {
           if (url.pathname === "/api/owner/generate-sessions" && request.method === "POST") {
             const body = await request.json();
             if (!/^\d{4}-\d{2}-\d{2}$/.test(body.operationalDate || "")) return json({ok:false,error:"Tanggal operasional tidak valid."},400);
-            const r = await fetch(new URL("/rest/v1/rpc/generate_daily_sessions",ctx.supabaseUrl), { method:"POST", headers, body:JSON.stringify({p_operational_date:body.operationalDate}), signal:AbortSignal.timeout(12000) });
+            const r = await fetch(new URL("/rest/v1/rpc/generate_daily_sessions",ctx.supabaseUrl), { method:"POST", headers:{apikey:ctx.secretKey,authorization:"Bearer "+ctx.accessToken,"content-type":"application/json"}, body:JSON.stringify({p_operational_date:body.operationalDate}), signal:AbortSignal.timeout(12000) });
             if (!r.ok) { const detail = await r.text(); return json({ok:false,error:"Gagal membuat sesi harian (HTTP " + r.status + "): " + detail.slice(0,900),upstreamStatus:r.status},502); }
             return json({ok:true,created:await r.json()});
           }
