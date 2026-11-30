@@ -30,6 +30,40 @@ export default {
         return json({ ok: true, service: "ft-swebe-api", status: "ready" });
       }
 
+      if (url.pathname === "/api/supabase-health" && request.method === "GET") {
+        const supabaseUrl = env.SUPABASE_URL;
+        const secretKey = env.SUPABASE_SECRET_KEY;
+
+        if (!supabaseUrl || !secretKey) {
+          return json({
+            ok: false,
+            service: "ft-swebe-supabase",
+            error: "Konfigurasi Supabase belum lengkap.",
+            hasUrl: Boolean(supabaseUrl),
+            hasSecret: Boolean(secretKey),
+          }, 503);
+        }
+
+        try {
+          const response = await fetch(new URL("/auth/v1/health", supabaseUrl), {
+            headers: { apikey: secretKey },
+            signal: AbortSignal.timeout(8000),
+          });
+          return json({
+            ok: response.ok,
+            service: "ft-swebe-supabase",
+            status: response.ok ? "connected" : "upstream_error",
+            supabaseStatus: response.status,
+          }, response.ok ? 200 : 502);
+        } catch {
+          return json({
+            ok: false,
+            service: "ft-swebe-supabase",
+            error: "Tidak dapat menghubungi Supabase.",
+          }, 502);
+        }
+      }
+
       return json({ ok: false, error: "API endpoint belum tersedia." }, 404);
     }
 
