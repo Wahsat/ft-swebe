@@ -66,7 +66,11 @@ export default {
             signal: AbortSignal.timeout(8000),
           });
           if (!roleResponse.ok) {
-            return json({ ok: false, error: "Tidak dapat memeriksa hak akses pengelola." }, 502);
+            return json({
+              ok: false,
+              error: "Pemeriksaan hak akses pengelola gagal.",
+              upstreamStatus: roleResponse.status,
+            }, 502);
           }
           const roles = await roleResponse.json();
           const staff = roles[0];
