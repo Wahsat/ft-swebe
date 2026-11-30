@@ -14,7 +14,7 @@ function Brand() {
 function Header({ onLogin }) {
   return <header className="topbar"><div className="container nav">
     <a className="brand-link" href="#"><Brand /></a>
-    <nav className="portal-nav"><a href="#jadwal">JADWAL TOUR</a><a href="#offline">INFO OFFLINE BYL</a><a href="#komunitas">GRUB KOMUNITAS</a><a href="#shop">SWEBE SHOP</a><a href="#tentang">TENTANG</a></nav>
+    <nav className="portal-nav"><a href="#jadwal">SESI FT 5K</a><a href="#offline">INFO OFFLINE BYL</a><a href="#komunitas">GRUB KOMUNITAS</a><a href="#shop">SWEBE SHOP</a><a href="#tentang">TENTANG</a></nav>
     <button className="btn btn-outline" onClick={onLogin}>Masuk / Daftar</button>
   </div></header>;
 }
@@ -68,7 +68,7 @@ export default function App() {
     <Header onLogin={() => setModal("login")} />
     <main>
       <section className="hero"><div className="container hero-grid">
-        <div><div className="eyebrow"><span className="pulse" /> FAST TOUR FREE FIRE • BOYOLALI</div><h1>MAIN SERIUS.<br/><span>MENANG BARENG.</span></h1><p className="hero-copy">Tempatnya adu strategi dan kekompakan. Daftar tim kamu di Fast Tour SWEBE, pilih sesi, dan siap bertanding.</p><div className="hero-actions"><a className="btn btn-primary" href="#jadwal">Lihat Jadwal <span>↗</span></a><button className="btn btn-outline" onClick={() => setModal("login")}>Masuk Member</button></div><div className="hero-stats"><div><b>Rp5K</b><span>Per tim</span></div><div><b>12</b><span>Slot per sesi</span></div><div><b>11</b><span>Sesi harian</span></div></div></div>
+        <div><div className="eyebrow"><span className="pulse" /> FAST TOUR FREE FIRE · POWERED BY KFF BOYOLALI</div><h1>MAIN SERIUS.<br/><span>MENANG BARENG.</span></h1><p className="hero-copy">Tempatnya latihan dan adu strategi. Daftarkan tim kamu di FT SWEBE, pilih sesi, dan siap bertanding.</p><div className="hero-actions"><a className="btn btn-primary" href="#jadwal">Lihat Jadwal <span>↗</span></a><button className="btn btn-outline" onClick={() => setModal("login")}>Masuk Member</button></div><div className="hero-stats"><div><b>Rp5K</b><span>Per tim</span></div><div><b>12</b><span>Slot per sesi</span></div><div><b>11</b><span>Sesi harian</span></div></div></div>
         <div className="hero-art"><div className="orbit orbit-one" /><div className="orbit orbit-two" /><div className="hero-emblem"><span>FT</span><b>SWEBE</b><small>FAST TOUR ARENA</small></div><div className="floating-tag tag-top">⚡ FAST TOUR 5K</div><div className="floating-tag tag-bottom">✦ PLAY • FIGHT • WIN</div></div>
       </div></section>
       <section className="schedule section" id="jadwal"><div className="container"><div className="section-heading"><div><div className="eyebrow">PILIH WAKTU MAINMU</div><h2>Jadwal <span>FT 5K</span></h2><p className="muted">Pilih sesi yang masih tersedia. Maksimal 12 tim untuk setiap sesi.</p></div><div className="live-time"><span className="pulse" /> WAKTU WIB <b>{clock}</b><small>{operationalDate}</small></div></div>
