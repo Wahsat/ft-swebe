@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { supabase } from "./lib/supabase.js";
 
-function SessionCard({ session }) {
+function SessionCard({ session, onRegister }) {
   const teams = Number(session.reserved_teams || 0);
   const maxTeams = Number(session.max_teams || 12);
   const status = session.display_status || "CLOSED";
@@ -15,8 +15,31 @@ function SessionCard({ session }) {
     <div className="session-date">{dateLabel}</div>
     <div className="session-time">{time}</div>
     <div className="capacity"><div className="capacity-label"><span>Slot terisi</span><b>{teams}/{maxTeams}</b></div><div className="track"><span style={{ width: (teams / maxTeams * 100) + "%" }} /></div></div>
-    <button className="btn btn-small btn-primary" disabled={!(!full && status === "OPEN")} onClick={() => alert("Form pendaftaran akan dihubungkan pada tahap berikutnya.")}>{full ? "Slot Penuh" : status === "OPEN" ? "Daftar Tim" : "Belum Dibuka"}</button>
+    <button className="btn btn-small btn-primary" disabled={!(!full && status === "OPEN")} onClick={() => onRegister(session)}>{full ? "Slot Penuh" : status === "OPEN" ? "Daftar Tim" : "Belum Dibuka"}</button>
   </article>;
+}
+
+function RegistrationModal({ session, onClose }) {
+  const [teamName,setTeamName]=useState("");
+  const [captainName,setCaptainName]=useState("");
+  const [whatsapp,setWhatsapp]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [message,setMessage]=useState("");
+  const [result,setResult]=useState(null);
+  const date=new Intl.DateTimeFormat("id-ID",{weekday:"long",day:"2-digit",month:"2-digit",year:"numeric",timeZone:"Asia/Jakarta"}).format(new Date(session.operational_date+"T12:00:00+07:00"));
+  const time=new Date(session.starts_at).toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit",timeZone:"Asia/Jakarta"});
+  const submit=async(e)=>{
+    e.preventDefault();setBusy(true);setMessage("");
+    try{
+      const {data}=await supabase.auth.getSession();
+      const response=await fetch("/api/public/register",{method:"POST",headers:{"content-type":"application/json",...(data.session?{authorization:"Bearer "+data.session.access_token}:{})},body:JSON.stringify({sessionId:session.id,teamName,captainName,whatsapp})});
+      const payload=await response.json();
+      if(!response.ok||!payload.ok)throw new Error(payload.error||"Pendaftaran gagal.");
+      setResult(payload.registration);
+    }catch(e){setMessage(e.message||"Pendaftaran gagal.");}
+    finally{setBusy(false);}
+  };
+  return <div className="modal-backdrop" onClick={onClose}><section className="modal registration-modal" onClick={e=>e.stopPropagation()}><button className="modal-close" onClick={onClose}>×</button>{result?<><div className="eyebrow">PENDAFTARAN TERCATAT</div><h2>Tim berhasil didaftarkan!</h2><p className="muted">Simpan kode pendaftaran ini. Pembayaran Rp5.000 masih menunggu instruksi dan konfirmasi.</p><div className="registration-result"><span>KODE PENDAFTARAN</span><b>{result.code}</b><small>{result.teamName} · {result.member?"MEMBER":"GUEST"}</small>{result.guestAccessCode&&<><span>KODE AKSES GUEST</span><b>{result.guestAccessCode}</b><small>Simpan kode ini. Kode hanya ditampilkan sekali.</small></>}</div><button className="btn btn-primary btn-wide" onClick={onClose}>Selesai</button></>:<><div className="eyebrow">FORM PENDAFTARAN · FT 5K</div><h2>Daftarkan <span>tim kamu.</span></h2><div className="registration-session"><b>{session.session_name}</b><small>{date} · {time} WIB · Rp5.000 / tim</small><small>{session.reserved_teams||0}/{session.max_teams||12} slot terisi</small></div><form onSubmit={submit}><label>Nama Tim<input value={teamName} onChange={e=>setTeamName(e.target.value)} maxLength={60} required placeholder="Masukkan nama tim"/></label><label>Nama Kapten<input value={captainName} onChange={e=>setCaptainName(e.target.value)} maxLength={60} required placeholder="Nama kapten tim"/></label><label>Nomor WhatsApp<input value={whatsapp} onChange={e=>setWhatsapp(e.target.value)} maxLength={20} required inputMode="tel" placeholder="08xxxxxxxxxx"/></label><p className="registration-account-note">{/* Member status is detected from the current login session. */}Status akun akan terdeteksi otomatis: Member jika login, Guest jika belum login.</p>{message&&<p className="form-note" role="alert">{message}</p>}<button className="btn btn-primary btn-wide" disabled={busy}>{busy?"Memproses...":"Kirim Pendaftaran · Rp5.000"}</button></form></>}</section></div>;
 }
 
 function Brand() {
@@ -234,6 +257,7 @@ function OwnerDashboard({ role, displayName, email, onSignOut }) {
 export default function App() {
   const [modal, setModal] = useState("");
   const [activePanel, setActivePanel] = useState("");
+  const [registrationSession, setRegistrationSession] = useState(null);
   const [recoveryMode, setRecoveryMode] = useState(false);
   const [newPassword, setNewPassword] = useState("");
   const [recoveryMessage, setRecoveryMessage] = useState("");
@@ -314,7 +338,7 @@ export default function App() {
         <div className="hero-art"><div className="orbit orbit-one" /><div className="orbit orbit-two" /><div className="hero-emblem"><span>FT</span><b>SWEBE</b><small>FAST TOUR ARENA</small></div><div className="floating-tag tag-top">⚡ FAST TOUR 5K</div><div className="floating-tag tag-bottom">✦ PLAY • FIGHT • WIN</div></div>
       </div></section>
       <section className="schedule section" id="jadwal"><div className="container"><div className="section-heading"><div><div className="eyebrow">SESI HARIAN · FT 5K</div><h2>Pilih <span>sesimu.</span></h2><p className="muted">Pilih waktu bertanding yang tersedia. Setiap sesi dibatasi maksimal 12 tim.</p></div><div className="live-time"><span className="pulse" /> WAKTU WIB <b>{clock}</b><small>{operationalDate}</small></div></div>
-        <div className="schedule-meta"><span><i className="pulse" /> PENDAFTARAN FT 5K</span><b>Rp5.000 <small>/ tim</small></b><span className="schedule-limit">MAKS. 12 TIM / SESI</span></div><div className="session-grid">{publicSessions.map(s => <SessionCard key={s.id} session={s} />)}</div>{publicSessionsLoading && <p className="demo-note">Memuat jadwal sesi dari database...</p>}{publicSessionsError && <p className="demo-note">{publicSessionsError}</p>}{!publicSessionsLoading && !publicSessionsError && publicSessions.length === 0 && <p className="demo-note">Jadwal sesi belum tersedia. Silakan cek kembali nanti.</p>}
+        <div className="schedule-meta"><span><i className="pulse" /> PENDAFTARAN FT 5K</span><b>Rp5.000 <small>/ tim</small></b><span className="schedule-limit">MAKS. 12 TIM / SESI</span></div><div className="session-grid">{publicSessions.map(s => <SessionCard key={s.id} session={s} onRegister={setRegistrationSession} />)}</div>{publicSessionsLoading && <p className="demo-note">Memuat jadwal sesi dari database...</p>}{publicSessionsError && <p className="demo-note">{publicSessionsError}</p>}{!publicSessionsLoading && !publicSessionsError && publicSessions.length === 0 && <p className="demo-note">Jadwal sesi belum tersedia. Silakan cek kembali nanti.</p>}
       </div></section>
       {activePanel === "offline" && <section className="portal-extra section" id="offline"><div className="container portal-extra-card"><div><div className="eyebrow">EVENT KOMUNITAS</div><h2>INFO OFFLINE <span>BYL</span></h2><p className="muted">Informasi turnamen offline, jadwal event, poster, dan pendaftaran akan tersedia di sini.</p></div><span className="portal-extra-tag">SEGERA HADIR</span></div></section>}
       {activePanel === "shop" && <section className="portal-extra section" id="shop"><div className="container portal-extra-card"><div><div className="eyebrow">MERCHANDISE & KEBUTUHAN GAMING</div><h2>SWEBE <span>SHOP</span></h2><p className="muted">Katalog produk dan merchandise SWEBE akan ditampilkan di sini.</p></div><span className="portal-extra-tag">SEGERA HADIR</span></div></section>}
@@ -322,6 +346,7 @@ export default function App() {
       {activePanel === "komunitas" && <section className="community section" id="komunitas"><div className="container community-box"><div><div className="eyebrow">GABUNG KOMUNITAS</div><h2>Join <span>Group WA.</span></h2><p className="muted">Ikuti informasi turnamen dan komunitas Free Fire Boyolali.</p></div><div className="community-links"><span>Grup Free Fire Boyolali</span><span>Grup FT by SWEBE</span><span>Saluran WA FT SWEBE</span></div></div></section>}
     </main>
     <footer><div className="container footer-row"><Brand /><span>© {new Date().getFullYear()} SWEBE PORTAL · Powered by KFF Boyolali.</span><button className="footer-admin" onClick={() => setModal("dashboard")}>Panel Pengelola</button></div></footer>
+    {registrationSession && <RegistrationModal session={registrationSession} onClose={() => setRegistrationSession(null)} />}
     {modal === "login" && <LoginModal onClose={() => setModal("")} onAuthenticated={(account) => { setStaffAccount(account); setModal("dashboard"); }} />}
     {recoveryMode && <div className="modal-backdrop"><section className="modal"><div className="eyebrow">PEMULIHAN AKUN</div><h2>Buat password baru</h2><p className="muted">Masukkan password baru untuk akun Owner.</p><form onSubmit={saveNewPassword}><label>Password baru<input type="password" minLength={8} value={newPassword} onChange={e => setNewPassword(e.target.value)} required /></label><button className="btn btn-primary btn-wide">Simpan password baru</button></form>{recoveryMessage && <p className="form-note">{recoveryMessage}</p>}</section></div> }
     <AdminChatWidget />
