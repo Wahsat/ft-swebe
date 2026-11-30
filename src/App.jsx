@@ -57,7 +57,9 @@ function DashboardPreview({ onClose }) {
 }
 
 export default function App() {
-  const [modal, setModal] = useState("");\n  const [activePanel, setActivePanel] = useState("");\n  const openPanel = (panel) => { setActivePanel(panel); window.scrollTo({ top: 0, behavior: "smooth" }); };
+  const [modal, setModal] = useState("");
+  const [activePanel, setActivePanel] = useState("");
+  const openPanel = (panel) => { setActivePanel(panel); window.scrollTo({ top: 0, behavior: "smooth" }); };
   const operationalDate = useMemo(() => new Intl.DateTimeFormat("id-ID", { dateStyle: "full", timeZone: "Asia/Jakarta" }).format(new Date()), []);
   const [clock, setClock] = useState(() => new Intl.DateTimeFormat("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(new Date()));
   useEffect(() => {
