@@ -9,8 +9,10 @@ function SessionCard({ session }) {
   const time = new Intl.DateTimeFormat("id-ID",{hour:"2-digit",minute:"2-digit",timeZone:"Asia/Jakarta"}).format(new Date(session.starts_at));
   const period = Number(time.slice(0,2)) < 6 || Number(time.slice(0,2)) >= 19 ? "MALAM" : "SIANG";
   const statusClass = full ? "full" : status === "OPEN" ? "open" : "closed";
+  const dateLabel = new Intl.DateTimeFormat("id-ID",{day:"2-digit",month:"long",year:"numeric",timeZone:"Asia/Jakarta"}).format(new Date(session.operational_date+"T12:00:00+07:00"));
   return <article className="session-card">
     <div className="session-top"><span className="session-period">{period}</span><span className={"status " + statusClass}>{status}</span></div>
+    <div className="session-date">{dateLabel}</div>
     <div className="session-time">{time}</div>
     <div className="capacity"><div className="capacity-label"><span>Slot terisi</span><b>{teams}/{maxTeams}</b></div><div className="track"><span style={{ width: (teams / maxTeams * 100) + "%" }} /></div></div>
     <button className="btn btn-small btn-primary" disabled={!(!full && status === "OPEN")} onClick={() => alert("Form pendaftaran akan dihubungkan pada tahap berikutnya.")}>{full ? "Slot Penuh" : status === "OPEN" ? "Daftar Tim" : "Belum Dibuka"}</button>
