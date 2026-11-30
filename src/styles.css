@@ -57,3 +57,16 @@
 .admin-toggle:hover{border-color:#e1a65c;color:#f0c17d}
 .admin-empty{padding:25px;border:1px dashed #34475b;border-radius:10px;color:#8498ac;text-align:center;font-size:11px}
 @media(max-width:760px){.admin-management{padding:15px}.admin-create-form{grid-template-columns:1fr;padding:15px}.admin-submit{grid-column:auto;width:100%}.admin-row{flex-wrap:wrap}.admin-status{margin-left:auto}.admin-toggle{width:100%}}
+
+
+/* Keep browser-autofilled admin fields in the dark dashboard theme */
+.admin-create-form input:-webkit-autofill,
+.admin-create-form input:-webkit-autofill:hover,
+.admin-create-form input:-webkit-autofill:focus,
+.admin-create-form input:-webkit-autofill:active{
+  -webkit-text-fill-color:#edf4fb!important;
+  caret-color:#edf4fb;
+  -webkit-box-shadow:0 0 0 1000px #0a1420 inset!important;
+  box-shadow:0 0 0 1000px #0a1420 inset!important;
+  transition:background-color 9999s ease-out 0s;
+}
