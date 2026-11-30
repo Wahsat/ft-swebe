@@ -9,7 +9,7 @@ function SessionCard({ session }) {
   const time = new Intl.DateTimeFormat("id-ID",{hour:"2-digit",minute:"2-digit",timeZone:"Asia/Jakarta"}).format(new Date(session.starts_at));
   const period = Number(time.slice(0,2)) < 6 || Number(time.slice(0,2)) >= 19 ? "MALAM" : "SIANG";
   const statusClass = full ? "full" : status === "OPEN" ? "open" : "closed";
-  const dateLabel = new Intl.DateTimeFormat("id-ID",{day:"2-digit",month:"long",year:"numeric",timeZone:"Asia/Jakarta"}).format(new Date(session.operational_date+"T12:00:00+07:00"));
+  const dateLabel = new Intl.DateTimeFormat("id-ID",{weekday:"long",day:"numeric",month:"numeric",year:"numeric",timeZone:"Asia/Jakarta"}).format(new Date(session.operational_date+"T12:00:00+07:00"));
   return <article className="session-card">
     <div className="session-top"><span className="session-period">{period}</span><span className={"status " + statusClass}>{status}</span></div>
     <div className="session-date">{dateLabel}</div>
