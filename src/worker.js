@@ -247,143 +247,118 @@ export default {
 
       if (url.pathname === "/api/public/payments/dana/create" && request.method === "POST") {
         try {
-          const supabaseUrl = env.SUPABASE_URL;
-          const serviceKey = env.SUPABASE_SECRET_KEY;
-          const apiBase = env.DANA_API_BASE;
-          const merchantId = env.DANA_MERCHANT_ID;
-          const partnerId = env.DANA_CLIENT_ID;
-          const storeId = env.DANA_STORE_ID;
-          const channelId = env.DANA_CHANNEL_ID;
-          const privateKeyPem = env.DANA_PRIVATE_KEY;
-          if (!supabaseUrl || !serviceKey || !apiBase || !merchantId || !partnerId || !storeId || !channelId || !privateKeyPem) {
-            return json({ ok:false, error:"Konfigurasi DANA Sandbox belum lengkap. Lengkapi DANA_API_BASE, DANA_MERCHANT_ID, DANA_CLIENT_ID, DANA_STORE_ID, DANA_CHANNEL_ID, dan DANA_PRIVATE_KEY di Cloudflare Secrets." },503);
+          const supabaseUrl=env.SUPABASE_URL, serviceKey=env.SUPABASE_SECRET_KEY;
+          const apiBase=env.DANA_API_BASE||"https://api.sandbox.dana.id";
+          const merchantId=env.DANA_MERCHANT_ID, partnerId=env.DANA_CLIENT_ID;
+          const externalStoreId=env.DANA_STORE_ID||"11a6ddd3";
+          const mcc=env.DANA_MCC, privateKeyPem=env.DANA_PRIVATE_KEY;
+          if(!supabaseUrl||!serviceKey||!merchantId||!partnerId||!privateKeyPem||!mcc)
+            return json({ok:false,error:"Konfigurasi Hosted Checkout Sandbox belum lengkap. Diperlukan DANA_MERCHANT_ID, DANA_CLIENT_ID, DANA_PRIVATE_KEY, dan DANA_MCC di Cloudflare Preview Secrets. MCC tidak boleh diisi dengan kode contoh."},503);
+          const body=await request.json();
+          const registrationId=String(body.registrationId||""), guestAccessCode=String(body.guestAccessCode||"");
+          if(!/^[0-9a-f-]{36}$/i.test(registrationId)) return json({ok:false,error:"ID pendaftaran tidak valid."},400);
+          const authHeaders={apikey:serviceKey,authorization:"Bearer "+serviceKey,"content-type":"application/json"};
+          const ru=new URL("/rest/v1/registrations",supabaseUrl);
+          ru.searchParams.set("select","id,user_id,guest_code_hash,fee_amount,status,payment_expires_at");
+          ru.searchParams.set("id","eq."+registrationId);ru.searchParams.set("limit","1");
+          const rr=await fetch(ru,{headers:authHeaders,signal:AbortSignal.timeout(8000)});
+          if(!rr.ok)return json({ok:false,error:"Gagal memeriksa data pendaftaran."},502);
+          const reg=(await rr.json())[0];
+          if(!reg)return json({ok:false,error:"Pendaftaran tidak ditemukan."},404);
+          if(reg.status!=="pending")return json({ok:false,error:"Pendaftaran ini tidak lagi menunggu pembayaran."},409);
+          if(reg.payment_expires_at&&Date.parse(reg.payment_expires_at)<=Date.now())return json({ok:false,error:"Batas waktu pembayaran sudah berakhir. Silakan daftar ulang."},410);
+          if(reg.user_id){
+            const ah=request.headers.get("authorization")||"",token=ah.startsWith("Bearer ")?ah.slice(7):"";
+            if(!token)return json({ok:false,error:"Silakan login untuk melanjutkan pembayaran."},401);
+            const ur=await fetch(new URL("/auth/v1/user",supabaseUrl),{headers:{apikey:serviceKey,authorization:"Bearer "+token},signal:AbortSignal.timeout(8000)});
+            if(!ur.ok)return json({ok:false,error:"Sesi login tidak valid."},401);
+            if((await ur.json()).id!==reg.user_id)return json({ok:false,error:"Pendaftaran ini bukan milik akun yang sedang login."},403);
+          }else{
+            if(!guestAccessCode||!reg.guest_code_hash)return json({ok:false,error:"Kode akses pendaftaran diperlukan."},401);
+            const dg=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(guestAccessCode));
+            const hash=Array.from(new Uint8Array(dg),b=>b.toString(16).padStart(2,"0")).join("");
+            if(hash!==reg.guest_code_hash)return json({ok:false,error:"Kode akses pendaftaran salah."},403);
           }
-          const body = await request.json();
-          const registrationId = String(body.registrationId || "");
-          const guestAccessCode = String(body.guestAccessCode || "");
-          if (!/^[0-9a-f-]{36}$/i.test(registrationId)) return json({ok:false,error:"ID pendaftaran tidak valid."},400);
-
-          const authHeaders = { apikey:serviceKey, authorization:"Bearer "+serviceKey, "content-type":"application/json" };
-          const registrationUrl = new URL("/rest/v1/registrations",supabaseUrl);
-          registrationUrl.searchParams.set("select","id,user_id,guest_code_hash,fee_amount,status,payment_expires_at");
-          registrationUrl.searchParams.set("id","eq."+registrationId);
-          registrationUrl.searchParams.set("limit","1");
-          const registrationResponse = await fetch(registrationUrl,{headers:authHeaders,signal:AbortSignal.timeout(8000)});
-          if (!registrationResponse.ok) return json({ok:false,error:"Gagal memeriksa data pendaftaran."},502);
-          const registration = (await registrationResponse.json())[0];
-          if (!registration) return json({ok:false,error:"Pendaftaran tidak ditemukan."},404);
-          if (registration.status !== "pending") return json({ok:false,error:"Pendaftaran ini tidak lagi menunggu pembayaran."},409);
-          if (registration.payment_expires_at && Date.parse(registration.payment_expires_at) <= Date.now()) return json({ok:false,error:"Batas waktu pembayaran sudah berakhir. Silakan daftar ulang."},410);
-
-          if (registration.user_id) {
-            const authHeader = request.headers.get("authorization") || "";
-            const accessToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : "";
-            if (!accessToken) return json({ok:false,error:"Silakan login untuk melanjutkan pembayaran."},401);
-            const userResponse = await fetch(new URL("/auth/v1/user",supabaseUrl),{headers:{apikey:serviceKey,authorization:"Bearer "+accessToken},signal:AbortSignal.timeout(8000)});
-            if (!userResponse.ok) return json({ok:false,error:"Sesi login tidak valid."},401);
-            const user = await userResponse.json();
-            if (user.id !== registration.user_id) return json({ok:false,error:"Pendaftaran ini bukan milik akun yang sedang login."},403);
-          } else {
-            if (!guestAccessCode || !registration.guest_code_hash) return json({ok:false,error:"Kode akses pendaftaran diperlukan."},401);
-            const digest = await crypto.subtle.digest("SHA-256",new TextEncoder().encode(guestAccessCode));
-            const suppliedHash = Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");
-            if (suppliedHash !== registration.guest_code_hash) return json({ok:false,error:"Kode akses pendaftaran salah."},403);
+          const amount=Number(reg.fee_amount);
+          if(!Number.isSafeInteger(amount)||amount!==5000)return json({ok:false,error:"Nominal pendaftaran tidak sesuai konfigurasi FT 5K."},409);
+          const pu=new URL("/rest/v1/payment_transactions",supabaseUrl);
+          pu.searchParams.set("select","id,provider,provider_reference,amount,status");pu.searchParams.set("registration_id","eq."+registrationId);pu.searchParams.set("limit","2");
+          const pr=await fetch(pu,{headers:authHeaders,signal:AbortSignal.timeout(8000)});
+          if(!pr.ok)return json({ok:false,error:"Gagal memeriksa tagihan pembayaran."},502);
+          const rows=await pr.json();if(rows.length!==1)return json({ok:false,error:"Tagihan pembayaran tidak ditemukan atau tidak unik."},409);
+          const payment=rows[0];
+          if(Number(payment.amount)!==amount)return json({ok:false,error:"Nominal tagihan tidak cocok."},409);
+          if(payment.status==="paid")return json({ok:false,error:"Tagihan ini sudah dibayar."},409);
+          if(payment.provider&&payment.provider!=="manual_qris"&&payment.provider!=="dana")return json({ok:false,error:"Tagihan sudah menggunakan provider pembayaran lain."},409);
+          const partnerReferenceNo=payment.provider_reference||("SWB"+Array.from(crypto.getRandomValues(new Uint8Array(11)),b=>b.toString(16).padStart(2,"0")).join("").slice(0,22));
+          if(partnerReferenceNo.length>25)return json({ok:false,error:"Referensi transaksi terlalu panjang."},500);
+          if(payment.provider!=="dana"||!payment.provider_reference){
+            const uu=new URL("/rest/v1/payment_transactions",supabaseUrl);uu.searchParams.set("id","eq."+payment.id);uu.searchParams.set("status","eq.pending");
+            const up=await fetch(uu,{method:"PATCH",headers:{...authHeaders,Prefer:"return=representation"},body:JSON.stringify({provider:"dana",provider_reference:partnerReferenceNo}),signal:AbortSignal.timeout(8000)});
+            if(!up.ok||!(await up.json()).length)return json({ok:false,error:"Gagal menyiapkan referensi tagihan DANA."},409);
           }
-
-          const amount = Number(registration.fee_amount);
-          if (!Number.isSafeInteger(amount) || amount !== 5000) return json({ok:false,error:"Nominal pendaftaran tidak sesuai konfigurasi FT 5K."},409);
-
-          const paymentUrl = new URL("/rest/v1/payment_transactions",supabaseUrl);
-          paymentUrl.searchParams.set("select","id,provider,provider_reference,amount,status");
-          paymentUrl.searchParams.set("registration_id","eq."+registrationId);
-          paymentUrl.searchParams.set("limit","2");
-          const paymentResponse = await fetch(paymentUrl,{headers:authHeaders,signal:AbortSignal.timeout(8000)});
-          if (!paymentResponse.ok) return json({ok:false,error:"Gagal memeriksa tagihan pembayaran."},502);
-          const paymentRows = await paymentResponse.json();
-          if (paymentRows.length !== 1) return json({ok:false,error:"Tagihan pembayaran tidak ditemukan atau tidak unik."},409);
-          const payment = paymentRows[0];
-          if (Number(payment.amount) !== amount) return json({ok:false,error:"Nominal tagihan tidak cocok."},409);
-          if (payment.status === "paid") return json({ok:false,error:"Tagihan ini sudah dibayar."},409);
-          if (payment.provider && payment.provider !== "manual_qris" && payment.provider !== "dana") return json({ok:false,error:"Tagihan sudah menggunakan provider pembayaran lain."},409);
-
-          // Reuse the same partnerReferenceNo for retries, as required by DANA.
-          const partnerReferenceNo = payment.provider_reference || ("SWB"+Array.from(crypto.getRandomValues(new Uint8Array(11)),b=>b.toString(16).padStart(2,"0")).join("").slice(0,22));
-          if (partnerReferenceNo.length > 25) return json({ok:false,error:"Referensi transaksi terlalu panjang."},500);
-          if (payment.provider !== "dana" || !payment.provider_reference) {
-            const updateUrl = new URL("/rest/v1/payment_transactions",supabaseUrl);
-            updateUrl.searchParams.set("id","eq."+payment.id);
-            updateUrl.searchParams.set("status","eq.pending");
-            const update = await fetch(updateUrl,{method:"PATCH",headers:{...authHeaders,Prefer:"return=representation"},body:JSON.stringify({provider:"dana",provider_reference:partnerReferenceNo}),signal:AbortSignal.timeout(8000)});
-            if (!update.ok || !(await update.json()).length) return json({ok:false,error:"Gagal menyiapkan referensi tagihan DANA."},409);
-          }
-
-          const now = new Date();
-          const jakartaTimestamp = new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Jakarta",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}).format(now).replace(" ","T")+"+07:00";
-          const expiry = new Date(Math.min(Date.now()+15*60*1000,registration.payment_expires_at ? Date.parse(registration.payment_expires_at) : Date.now()+15*60*1000));
-          const validityPeriod = new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Jakarta",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}).format(expiry).replace(" ","T")+"+07:00";
-          const externalId = crypto.randomUUID().replace(/-/g,"");
-          const danaBody = {
-            merchantId,
-            partnerReferenceNo,
-            amount:{value:amount.toFixed(2),currency:"IDR"},
-            storeId,
-            validityPeriod,
-            additionalInfo:{
-              terminalSource:"MER",
-              envInfo:{
-                sourcePlatform:"IPG",
-                orderTerminalType:"WEB",
-                terminalType:"WEB",
-                websiteLanguage:"id"
-              }
-            }
+          const jakarta=d=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Jakarta",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}).format(d).replace(" ","T")+"+07:00";
+          const expiry=new Date(Math.min(Date.now()+15*60*1000,reg.payment_expires_at?Date.parse(reg.payment_expires_at):Date.now()+15*60*1000));
+          const timestamp=jakarta(new Date()),validUpTo=jakarta(expiry),externalId=crypto.randomUUID().replace(/-/g,"");
+          const origin=url.origin,endpointPath="/payment-gateway/v1.0/debit/payment-host-to-host.htm";
+          const danaBody={
+            partnerReferenceNo,merchantId,amount:{value:amount.toFixed(2),currency:"IDR"},externalStoreId,validUpTo,
+            urlParams:[
+              {url:origin+"/v1.0/debit/notify",type:"NOTIFICATION",isDeeplink:"N"},
+              {url:origin+"/?payment=return&registrationId="+encodeURIComponent(registrationId),type:"PAY_RETURN",isDeeplink:"N"}
+            ],
+            additionalInfo:{mcc,envInfo:{sourcePlatform:"IPG",terminalType:"WEB",orderTerminalType:"WEB",websiteLanguage:"id"},order:{orderTitle:"Pendaftaran FT SWEBE 5K",scenario:"REDIRECT"}}
           };
-          const bodyText = JSON.stringify(danaBody);
-          const pem = privateKeyPem.replace(/\\n/g,"\n");
-          const pemBody = pem.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g,"");
-          const privateKeyBytes = Uint8Array.from(atob(pemBody),c=>c.charCodeAt(0));
-          const signingKey = await crypto.subtle.importKey("pkcs8",privateKeyBytes,{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["sign"]);
-          const bodyDigest = await crypto.subtle.digest("SHA-256",new TextEncoder().encode(bodyText));
-          const bodyHash = Array.from(new Uint8Array(bodyDigest),b=>b.toString(16).padStart(2,"0")).join("");
-          const stringToSign = "POST:/v1.0/qr/qr-mpm-generate.htm:"+bodyHash+":"+jakartaTimestamp;
-          const signatureBytes = await crypto.subtle.sign("RSASSA-PKCS1-v1_5",signingKey,new TextEncoder().encode(stringToSign));
-          const signature = btoa(String.fromCharCode(...new Uint8Array(signatureBytes)));
-          const apiUrl = new URL("/v1.0/qr/qr-mpm-generate.htm",apiBase);
-          const danaResponse = await fetch(apiUrl,{
-            method:"POST",
-            headers:{
-              "content-type":"application/json",
-              "x-timestamp":jakartaTimestamp,
-              "x-signature":signature,
-              "x-partner-id":partnerId,
-              "x-external-id":externalId,
-              "channel-id":channelId,
-              "origin":"https://swebe.site"
-            },
-            body:bodyText,
-            signal:AbortSignal.timeout(8000)
-          });
-          const danaResult = await danaResponse.json().catch(()=>({}));
-          if (!danaResponse.ok || danaResult.responseCode !== "2004700" || !danaResult.qrContent) {
-            return json({ok:false,error:"DANA belum berhasil membuat QRIS.",danaCode:danaResult.responseCode||null,danaMessage:danaResult.responseMessage||"Respons DANA tidak valid."},502);
+          const bodyText=JSON.stringify(danaBody),pem=privateKeyPem.replace(/\\n/g,"\n");
+          const pemBody=pem.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g,"");
+          const keyBytes=Uint8Array.from(atob(pemBody),c=>c.charCodeAt(0));
+          const signingKey=await crypto.subtle.importKey("pkcs8",keyBytes,{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["sign"]);
+          const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(bodyText));
+          const bodyHash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");
+          const toSign="POST:"+endpointPath+":"+bodyHash+":"+timestamp;
+          const signed=await crypto.subtle.sign("RSASSA-PKCS1-v1_5",signingKey,new TextEncoder().encode(toSign));
+          const signature=btoa(String.fromCharCode(...new Uint8Array(signed)));
+          const danaResponse=await fetch(new URL(endpointPath,apiBase),{method:"POST",headers:{"content-type":"application/json","x-timestamp":timestamp,"x-signature":signature,"x-partner-id":partnerId,"x-external-id":externalId,origin},body:bodyText,signal:AbortSignal.timeout(12000)});
+          const danaResult=await danaResponse.json().catch(()=>({}));
+          if(!danaResponse.ok||danaResult.responseCode!=="2005400"||!danaResult.webRedirectUrl)
+            return json({ok:false,error:"DANA belum berhasil membuat sesi Hosted Checkout.",danaCode:danaResult.responseCode||null,danaMessage:danaResult.responseMessage||"Respons DANA tidak memuat webRedirectUrl."},502);
+          return json({ok:true,provider:"dana",registrationId,partnerReferenceNo,amount,currency:"IDR",webRedirectUrl:danaResult.webRedirectUrl,expiresAt:expiry.toISOString(),status:"pending"});
+        }catch(error){return json({ok:false,error:"Gagal membuat transaksi Hosted Checkout DANA: "+String(error?.message||"Kesalahan server")},502);}
+      }
+
+      if (url.pathname === "/api/public/payments/dana/status" && request.method === "POST") {
+        try{
+          const supabaseUrl=env.SUPABASE_URL,serviceKey=env.SUPABASE_SECRET_KEY;
+          if(!supabaseUrl||!serviceKey)return json({ok:false,error:"Konfigurasi server belum lengkap."},503);
+          const body=await request.json(),registrationId=String(body.registrationId||""),guestAccessCode=String(body.guestAccessCode||"");
+          if(!/^[0-9a-f-]{36}$/i.test(registrationId))return json({ok:false,error:"ID pendaftaran tidak valid."},400);
+          const headers={apikey:serviceKey,authorization:"Bearer "+serviceKey,"content-type":"application/json"};
+          const ru=new URL("/rest/v1/registrations",supabaseUrl);ru.searchParams.set("select","id,user_id,guest_code_hash,status,session_id");ru.searchParams.set("id","eq."+registrationId);ru.searchParams.set("limit","1");
+          const rr=await fetch(ru,{headers,signal:AbortSignal.timeout(8000)});if(!rr.ok)return json({ok:false,error:"Gagal memeriksa status pendaftaran."},502);
+          const reg=(await rr.json())[0];if(!reg)return json({ok:false,error:"Pendaftaran tidak ditemukan."},404);
+          if(reg.user_id){
+            const ah=request.headers.get("authorization")||"",token=ah.startsWith("Bearer ")?ah.slice(7):"";
+            if(!token)return json({ok:false,error:"Silakan login untuk memeriksa pembayaran."},401);
+            const ur=await fetch(new URL("/auth/v1/user",supabaseUrl),{headers:{apikey:serviceKey,authorization:"Bearer "+token},signal:AbortSignal.timeout(8000)});
+            if(!ur.ok)return json({ok:false,error:"Sesi login tidak valid."},401);
+            if((await ur.json()).id!==reg.user_id)return json({ok:false,error:"Akses pendaftaran ditolak."},403);
+          }else{
+            if(!guestAccessCode||!reg.guest_code_hash)return json({ok:false,error:"Kode akses Guest diperlukan."},401);
+            const dg=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(guestAccessCode));
+            const hash=Array.from(new Uint8Array(dg),b=>b.toString(16).padStart(2,"0")).join("");
+            if(hash!==reg.guest_code_hash)return json({ok:false,error:"Kode akses Guest salah."},403);
           }
-          return json({
-            ok:true,
-            provider:"dana",
-            registrationId,
-            partnerReferenceNo,
-            amount,
-            currency:"IDR",
-            qrContent:danaResult.qrContent,
-            qrImage:danaResult.qrImage||null,
-            qrUrl:danaResult.qrUrl||null,
-            merchantName:danaResult.merchantName||null,
-            expiresAt:expiry.toISOString(),
-            status:"pending"
-          },200);
-        } catch (error) {
-          return json({ok:false,error:"Gagal membuat QRIS DANA: "+String(error?.message||"Kesalahan server")},502);
-        }
+          const pu=new URL("/rest/v1/payment_transactions",supabaseUrl);pu.searchParams.set("select","status,amount");pu.searchParams.set("registration_id","eq."+registrationId);pu.searchParams.set("provider","eq.dana");pu.searchParams.set("limit","1");
+          const pr=await fetch(pu,{headers,signal:AbortSignal.timeout(8000)});if(!pr.ok)return json({ok:false,error:"Gagal membaca status pembayaran."},502);
+          const pay=(await pr.json())[0],paid=!!pay&&pay.status==="paid"&&Number(pay.amount)===5000&&reg.status==="confirmed";
+          let whatsappGroupUrl=null;
+          if(paid){
+            const du=new URL("/rest/v1/session_private_details",supabaseUrl);du.searchParams.set("select","whatsapp_group_url");du.searchParams.set("session_id","eq."+reg.session_id);du.searchParams.set("limit","1");
+            const dr=await fetch(du,{headers,signal:AbortSignal.timeout(8000)});if(!dr.ok)return json({ok:false,error:"Pembayaran terkonfirmasi, tetapi link grup belum dapat dimuat."},502);
+            whatsappGroupUrl=(await dr.json())[0]?.whatsapp_group_url||null;
+          }
+          return json({ok:true,status:paid?"paid":"pending",confirmed:paid,whatsappGroupUrl});
+        }catch(e){return json({ok:false,error:"Gagal memeriksa status pembayaran: "+String(e?.message||e)},502);}
       }
 
       if (url.pathname === "/api/public/register" && request.method === "POST") {
