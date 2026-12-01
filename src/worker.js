@@ -340,7 +340,7 @@ export default {
           };
           const bodyText = JSON.stringify(danaBody);
           const pem = privateKeyPem.replace(/\\n/g,"\n");
-          const pemBody = pem.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\\s/g,"");
+          const pemBody = pem.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g,"");
           const privateKeyBytes = Uint8Array.from(atob(pemBody),c=>c.charCodeAt(0));
           const signingKey = await crypto.subtle.importKey("pkcs8",privateKeyBytes,{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["sign"]);
           const bodyDigest = await crypto.subtle.digest("SHA-256",new TextEncoder().encode(bodyText));
