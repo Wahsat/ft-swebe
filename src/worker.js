@@ -251,9 +251,10 @@ export default {
           const apiBase=env.DANA_API_BASE||"https://api.sandbox.dana.id";
           const merchantId=env.DANA_MERCHANT_ID, partnerId=env.DANA_CLIENT_ID;
           const externalStoreId=env.DANA_STORE_ID||"11a6ddd3";
+          const channelId=env.DANA_CHANNEL_ID;
           const mcc=env.DANA_MCC, privateKeyPem=env.DANA_PRIVATE_KEY;
-          if(!supabaseUrl||!serviceKey||!merchantId||!partnerId||!privateKeyPem||!mcc)
-            return json({ok:false,error:"Konfigurasi Hosted Checkout Sandbox belum lengkap. Diperlukan DANA_MERCHANT_ID, DANA_CLIENT_ID, DANA_PRIVATE_KEY, dan DANA_MCC di Cloudflare Preview Secrets. MCC tidak boleh diisi dengan kode contoh."},503);
+          if(!supabaseUrl||!serviceKey||!merchantId||!partnerId||!channelId||!privateKeyPem||!mcc)
+            return json({ok:false,error:"Konfigurasi Hosted Checkout Sandbox belum lengkap. Diperlukan DANA_MERCHANT_ID, DANA_CLIENT_ID, DANA_CHANNEL_ID, DANA_PRIVATE_KEY, dan DANA_MCC di Cloudflare Preview Secrets. MCC tidak boleh diisi dengan kode contoh."},503);
           const body=await request.json();
           const registrationId=String(body.registrationId||""), guestAccessCode=String(body.guestAccessCode||"");
           if(!/^[0-9a-f-]{36}$/i.test(registrationId)) return json({ok:false,error:"ID pendaftaran tidak valid."},400);
@@ -318,7 +319,7 @@ export default {
           const toSign="POST:"+endpointPath+":"+bodyHash+":"+timestamp;
           const signed=await crypto.subtle.sign("RSASSA-PKCS1-v1_5",signingKey,new TextEncoder().encode(toSign));
           const signature=btoa(String.fromCharCode(...new Uint8Array(signed)));
-          const danaResponse=await fetch(new URL(endpointPath,apiBase),{method:"POST",headers:{"content-type":"application/json","x-timestamp":timestamp,"x-signature":signature,"x-partner-id":partnerId,"x-external-id":externalId,"channel-id":partnerId+"-SERVER",origin},body:bodyText,signal:AbortSignal.timeout(12000)});
+          const danaResponse=await fetch(new URL(endpointPath,apiBase),{method:"POST",headers:{"content-type":"application/json","x-timestamp":timestamp,"x-signature":signature,"x-partner-id":partnerId,"x-external-id":externalId,"channel-id":channelId,origin},body:bodyText,signal:AbortSignal.timeout(12000)});
           const danaResult=await danaResponse.json().catch(()=>({}));
           if(!danaResponse.ok||danaResult.responseCode!=="2005400"||!danaResult.webRedirectUrl)
             return json({ok:false,error:"DANA belum berhasil membuat sesi Hosted Checkout.",danaCode:danaResult.responseCode||null,danaMessage:danaResult.responseMessage||"Respons DANA tidak memuat webRedirectUrl."},502);
