@@ -12,6 +12,143 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
+
+    // DANA QRIS Acquirer Finish Notify webhook.
+    // DANA's signature is verified before any payment data is trusted.
+    if (url.pathname === "/v1.0/debit/notify" && request.method === "POST") {
+      const response = (body, status = 200) => new Response(JSON.stringify(body), {
+        status,
+        headers: {
+          "content-type": "application/json; charset=utf-8",
+          "cache-control": "no-store",
+          "x-timestamp": new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().replace(/\\.\\d{3}Z$/, "+07:00"),
+        },
+      });
+      try {
+        const supabaseUrl = env.SUPABASE_URL;
+        const serviceKey = env.SUPABASE_SECRET_KEY;
+        const danaPublicKey = env.DANA_PUBLIC_KEY;
+        const expectedPartnerId = env.DANA_CLIENT_ID;
+        const expectedMerchantId = env.DANA_MERCHANT_ID;
+        if (!supabaseUrl || !serviceKey || !danaPublicKey || !expectedPartnerId || !expectedMerchantId) {
+          return response({ responseCode: "5005601", responseMessage: "Webhook configuration is incomplete" }, 503);
+        }
+
+        const rawBody = await request.text();
+        if (!rawBody || rawBody.length > 64_000) {
+          return response({ responseCode: "4005602", responseMessage: "Invalid request body" }, 400);
+        }
+
+        const signature = request.headers.get("x-signature") || "";
+        const timestamp = request.headers.get("x-timestamp") || "";
+        const partnerId = request.headers.get("x-partner-id") || "";
+        if (!signature || !timestamp || partnerId !== expectedPartnerId) {
+          return response({ responseCode: "4015601", responseMessage: "Invalid webhook headers" }, 401);
+        }
+
+        const pemBody = danaPublicKey.replace(/-----BEGIN PUBLIC KEY-----|-----END PUBLIC KEY-----|\\s/g, "");
+        const publicKeyBytes = Uint8Array.from(atob(pemBody), c => c.charCodeAt(0));
+        const publicKey = await crypto.subtle.importKey(
+          "spki",
+          publicKeyBytes,
+          { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+          false,
+          ["verify"]
+        );
+
+        let payload;
+        try { payload = JSON.parse(rawBody); }
+        catch { return response({ responseCode: "4005602", responseMessage: "Invalid JSON" }, 400); }
+
+        // DANA SNAP signature: METHOD:PATH:lowercase(SHA256(minified body)):TIMESTAMP
+        const minifiedBody = JSON.stringify(payload);
+        const bodyHash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(minifiedBody));
+        const bodyHashHex = Array.from(new Uint8Array(bodyHash), b => b.toString(16).padStart(2, "0")).join("");
+        const stringToVerify = "POST:/v1.0/debit/notify:" + bodyHashHex + ":" + timestamp;
+        const signatureBytes = Uint8Array.from(atob(signature), c => c.charCodeAt(0));
+        const verified = await crypto.subtle.verify(
+          "RSASSA-PKCS1-v1_5",
+          publicKey,
+          signatureBytes,
+          new TextEncoder().encode(stringToVerify)
+        );
+        if (!verified) {
+          return response({ responseCode: "4015601", responseMessage: "Signature verification failed" }, 401);
+        }
+
+        if (String(payload.merchantId || "") !== expectedMerchantId) {
+          return response({ responseCode: "4015601", responseMessage: "Merchant ID mismatch" }, 401);
+        }
+        const partnerReference = String(payload.originalPartnerReferenceNo || "");
+        const amountValue = String(payload.amount?.value || "");
+        const currency = String(payload.amount?.currency || "");
+        const transactionStatus = String(payload.latestTransactionStatus || "");
+        if (!partnerReference || partnerReference.length > 25 || currency !== "IDR" || !/^\\d+(\\.\\d{1,2})?$/.test(amountValue)) {
+          return response({ responseCode: "4005602", responseMessage: "Invalid transaction fields" }, 400);
+        }
+
+        // Only successful DANA notifications can confirm a registration.
+        // Expiry/cancellation events are acknowledged but never marked as paid.
+        if (transactionStatus !== "00") {
+          return response({ responseCode: "2005600", responseMessage: "Notification acknowledged" });
+        }
+
+        const paymentUrl = new URL("/rest/v1/payment_transactions", supabaseUrl);
+        paymentUrl.searchParams.set("select", "id,registration_id,amount,status,provider");
+        paymentUrl.searchParams.set("provider", "eq.dana");
+        paymentUrl.searchParams.set("provider_reference", "eq." + partnerReference);
+        paymentUrl.searchParams.set("limit", "2");
+        const authHeaders = { apikey: serviceKey, authorization: "Bearer " + serviceKey, "content-type": "application/json" };
+        const paymentResponse = await fetch(paymentUrl, { headers: authHeaders, signal: AbortSignal.timeout(7000) });
+        if (!paymentResponse.ok) {
+          return response({ responseCode: "5005601", responseMessage: "Unable to retrieve payment record" }, 503);
+        }
+        const payments = await paymentResponse.json();
+        if (payments.length !== 1) {
+          return response({ responseCode: "5005601", responseMessage: "Payment reference not found or ambiguous" }, 503);
+        }
+
+        const payment = payments[0];
+        if (Number(payment.amount) !== Number(amountValue)) {
+          return response({ responseCode: "4005602", responseMessage: "Payment amount mismatch" }, 400);
+        }
+
+        if (payment.status !== "paid") {
+          const updatePaymentUrl = new URL("/rest/v1/payment_transactions", supabaseUrl);
+          updatePaymentUrl.searchParams.set("id", "eq." + payment.id);
+          updatePaymentUrl.searchParams.set("status", "eq.pending");
+          const updatePayment = await fetch(updatePaymentUrl, {
+            method: "PATCH",
+            headers: { ...authHeaders, Prefer: "return=representation" },
+            body: JSON.stringify({ status: "paid", paid_at: new Date().toISOString() }),
+            signal: AbortSignal.timeout(7000),
+          });
+          if (!updatePayment.ok) {
+            return response({ responseCode: "5005601", responseMessage: "Unable to update payment" }, 503);
+          }
+        }
+
+        // Idempotent retry: always ensure the linked registration is confirmed.
+        const registrationUrl = new URL("/rest/v1/registrations", supabaseUrl);
+        registrationUrl.searchParams.set("id", "eq." + payment.registration_id);
+        const registrationUpdate = await fetch(registrationUrl, {
+          method: "PATCH",
+          headers: { ...authHeaders, Prefer: "return=representation" },
+          body: JSON.stringify({ status: "confirmed" }),
+          signal: AbortSignal.timeout(7000),
+        });
+        if (!registrationUpdate.ok) {
+          return response({ responseCode: "5005601", responseMessage: "Unable to confirm registration" }, 503);
+        }
+        return response({ responseCode: "2005600", responseMessage: "Successful" });
+      } catch {
+        return new Response(JSON.stringify({ responseCode: "5005601", responseMessage: "Internal server error" }), {
+          status: 503,
+          headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+        });
+      }
+    }
+
     if (url.pathname.startsWith("/api/")) {
       if (request.method === "OPTIONS") {
         return new Response(null, {
