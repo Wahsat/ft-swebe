@@ -20,26 +20,21 @@ function SessionCard({ session, onRegister }) {
 }
 
 function RegistrationModal({ session, onClose }) {
-  const [teamName,setTeamName]=useState("");
-  const [captainName,setCaptainName]=useState("");
-  const [whatsapp,setWhatsapp]=useState("");
-  const [busy,setBusy]=useState(false);
-  const [message,setMessage]=useState("");
-  const [result,setResult]=useState(null);
+  const [teamName,setTeamName]=useState("");const [captainName,setCaptainName]=useState("");const [whatsapp,setWhatsapp]=useState("");
+  const [busy,setBusy]=useState(false);const [payBusy,setPayBusy]=useState(false);const [message,setMessage]=useState("");const [result,setResult]=useState(null);
   const date=new Intl.DateTimeFormat("id-ID",{weekday:"long",day:"2-digit",month:"2-digit",year:"numeric",timeZone:"Asia/Jakarta"}).format(new Date(session.operational_date+"T12:00:00+07:00"));
   const time=new Date(session.starts_at).toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit",timeZone:"Asia/Jakarta"});
-  const submit=async(e)=>{
-    e.preventDefault();setBusy(true);setMessage("");
-    try{
-      const {data}=await supabase.auth.getSession();
-      const response=await fetch("/api/public/register",{method:"POST",headers:{"content-type":"application/json",...(data.session?{authorization:"Bearer "+data.session.access_token}:{})},body:JSON.stringify({sessionId:session.id,teamName,captainName,whatsapp})});
-      const payload=await response.json();
-      if(!response.ok||!payload.ok)throw new Error(payload.error||"Pendaftaran gagal.");
-      setResult(payload.registration);
-    }catch(e){setMessage(e.message||"Pendaftaran gagal.");}
-    finally{setBusy(false);}
-  };
-  return <div className="modal-backdrop" onClick={onClose}><section className="modal registration-modal" onClick={e=>e.stopPropagation()}><button className="modal-close" onClick={onClose}>×</button>{result?<><div className="eyebrow">PENDAFTARAN TERCATAT</div><h2>Tim berhasil didaftarkan!</h2><p className="muted">Simpan kode pendaftaran ini. Pembayaran Rp5.000 masih menunggu instruksi dan konfirmasi.</p><div className="registration-result"><span>KODE PENDAFTARAN</span><b>{result.code}</b><small>{result.teamName} · {result.member?"MEMBER":"GUEST"}</small>{result.guestAccessCode&&<><span>KODE AKSES GUEST</span><b>{result.guestAccessCode}</b><small>Simpan kode ini. Kode hanya ditampilkan sekali.</small></>}</div><button className="btn btn-primary btn-wide" onClick={onClose}>Selesai</button></>:<><div className="eyebrow">FORM PENDAFTARAN · FT 5K</div><h2>Daftarkan <span>tim kamu.</span></h2><div className="registration-session"><b>{session.session_name}</b><small>{date} · {time} WIB · Rp5.000 / tim</small><small>{session.reserved_teams||0}/{session.max_teams||12} slot terisi</small></div><form onSubmit={submit}><label>Nama Tim<input value={teamName} onChange={e=>setTeamName(e.target.value)} maxLength={60} required placeholder="Masukkan nama tim"/></label><label>Nama Kapten<input value={captainName} onChange={e=>setCaptainName(e.target.value)} maxLength={60} required placeholder="Nama kapten tim"/></label><label>Nomor WhatsApp<input value={whatsapp} onChange={e=>setWhatsapp(e.target.value)} maxLength={20} required inputMode="tel" placeholder="08xxxxxxxxxx"/></label><p className="registration-account-note">{/* Member status is detected from the current login session. */}Status akun akan terdeteksi otomatis: Member jika login, Guest jika belum login.</p>{message&&<p className="form-note" role="alert">{message}</p>}<button className="btn btn-primary btn-wide" disabled={busy}>{busy?"Memproses...":"Kirim Pendaftaran · Rp5.000"}</button></form></>}</section></div>;
+  const submit=async(e)=>{e.preventDefault();setBusy(true);setMessage("");try{
+    const {data}=await supabase.auth.getSession();
+    const response=await fetch("/api/public/register",{method:"POST",headers:{"content-type":"application/json",...(data.session?{authorization:"Bearer "+data.session.access_token}:{})},body:JSON.stringify({sessionId:session.id,teamName,captainName,whatsapp})});
+    const payload=await response.json();if(!response.ok||!payload.ok)throw new Error(payload.error||"Pendaftaran gagal.");setResult(payload.registration);
+  }catch(e){setMessage(e.message||"Pendaftaran gagal.");}finally{setBusy(false);}};
+  const payNow=async()=>{if(!result)return;setPayBusy(true);setMessage("");try{
+    const {data}=await supabase.auth.getSession();if(result.guestAccessCode)sessionStorage.setItem("swebe_guest_"+result.id,result.guestAccessCode);
+    const response=await fetch("/api/public/payments/dana/create",{method:"POST",headers:{"content-type":"application/json",...(data.session?{authorization:"Bearer "+data.session.access_token}:{})},body:JSON.stringify({registrationId:result.id,guestAccessCode:result.guestAccessCode||""})});
+    const payload=await response.json();if(!response.ok||!payload.ok||!payload.webRedirectUrl)throw new Error(payload.error||"Gagal membuka pembayaran DANA.");window.location.assign(payload.webRedirectUrl);
+  }catch(e){setMessage(e.message||"Gagal membuka pembayaran.");setPayBusy(false);}};
+  return <div className="modal-backdrop" onClick={onClose}><section className="modal registration-modal" onClick={e=>e.stopPropagation()}><button className="modal-close" onClick={onClose}>×</button>{result?<><div className="eyebrow">PENDAFTARAN TERCATAT</div><h2>Tim berhasil didaftarkan!</h2><p className="muted">Lanjutkan ke halaman pembayaran DANA untuk memilih metode pembayaran yang tersedia.</p><div className="registration-result"><span>KODE PENDAFTARAN</span><b>{result.code}</b><small>{result.teamName} · {result.member?"MEMBER":"GUEST"}</small>{result.guestAccessCode&&<><span>KODE AKSES GUEST</span><b>{result.guestAccessCode}</b><small>Simpan kode ini. Kode hanya ditampilkan sekali.</small></>}</div>{message&&<p className="form-note" role="alert">{message}</p>}<button className="btn btn-primary btn-wide" disabled={payBusy} onClick={payNow}>{payBusy?"Menyiapkan pembayaran...":"Bayar Rp5.000 · Pilih Metode"}</button><button className="btn btn-outline btn-wide" onClick={onClose}>Nanti</button></>:<><div className="eyebrow">FORM PENDAFTARAN · FT 5K</div><h2>Daftarkan <span>tim kamu.</span></h2><div className="registration-session"><b>{session.session_name}</b><small>{date} · {time} WIB · Rp5.000 / tim</small><small>{session.reserved_teams||0}/{session.max_teams||12} slot terisi</small></div><form onSubmit={submit}><label>Nama Tim<input value={teamName} onChange={e=>setTeamName(e.target.value)} maxLength={60} required placeholder="Masukkan nama tim"/></label><label>Nama Kapten<input value={captainName} onChange={e=>setCaptainName(e.target.value)} maxLength={60} required placeholder="Nama kapten tim"/></label><label>Nomor WhatsApp<input value={whatsapp} onChange={e=>setWhatsapp(e.target.value)} maxLength={20} required inputMode="tel" placeholder="08xxxxxxxxxx"/></label><p className="registration-account-note">Status akun terdeteksi otomatis: Member jika login, Guest jika belum login.</p>{message&&<p className="form-note" role="alert">{message}</p>}<button className="btn btn-primary btn-wide" disabled={busy}>{busy?"Memproses...":"Kirim Pendaftaran · Rp5.000"}</button></form></>}</section></div>;
 }
 
 function Brand() {
@@ -265,6 +260,7 @@ export default function App() {
   const [publicSessions, setPublicSessions] = useState([]);
   const [publicSessionsLoading, setPublicSessionsLoading] = useState(true);
   const [publicSessionsError, setPublicSessionsError] = useState("");
+  const [paymentNotice, setPaymentNotice] = useState(null);
   const openPanel = (panel) => setActivePanel(panel);
   useEffect(() => {
     let alive = true;
@@ -282,6 +278,27 @@ export default function App() {
     return () => { alive = false; clearInterval(timer); };
   }, []);
 
+  useEffect(() => {
+    const params=new URLSearchParams(window.location.search);
+    if(params.get("payment")!=="return")return;
+    const registrationId=params.get("registrationId")||"";if(!registrationId)return;
+    let alive=true,attempts=0,timer;
+    const check=async()=>{
+      attempts++;
+      try{
+        const {data}=await supabase.auth.getSession(),guestAccessCode=sessionStorage.getItem("swebe_guest_"+registrationId)||"";
+        const response=await fetch("/api/public/payments/dana/status",{method:"POST",headers:{"content-type":"application/json",...(data.session?{authorization:"Bearer "+data.session.access_token}:{})},body:JSON.stringify({registrationId,guestAccessCode}),cache:"no-store"});
+        const payload=await response.json();if(!response.ok||!payload.ok)throw new Error(payload.error||"Status pembayaran belum dapat diperiksa.");
+        if(!alive)return;
+        if(payload.confirmed){
+          setPaymentNotice({status:"paid",whatsappGroupUrl:payload.whatsappGroupUrl||null});sessionStorage.removeItem("swebe_guest_"+registrationId);
+          const clean=new URL(window.location.href);clean.searchParams.delete("payment");clean.searchParams.delete("registrationId");window.history.replaceState({},"",clean.pathname+clean.search+clean.hash);return;
+        }
+        setPaymentNotice({status:"pending"});if(attempts<20)timer=setTimeout(check,2000);
+      }catch(error){if(alive){setPaymentNotice({status:"checking",message:error.message});if(attempts<6)timer=setTimeout(check,3000);}}
+    };
+    setPaymentNotice({status:"checking"});check();return()=>{alive=false;clearTimeout(timer);};
+  }, []);
   useEffect(() => {
     const { data: listener } = supabase.auth.onAuthStateChange((event) => {
       if (event === "PASSWORD_RECOVERY") { setRecoveryMode(true); setModal(""); }
@@ -332,6 +349,7 @@ export default function App() {
   if (staffAccount) return <OwnerDashboard {...staffAccount} onSignOut={async () => { await supabase.auth.signOut(); setStaffAccount(null); setModal(""); }} />;
   return <div className="app-shell">
     <Header onLogin={() => setModal("login")} onNavigate={openPanel} />
+    {paymentNotice && <div className="container" style={{paddingTop:16}}><div className="registration-result" role="status">{paymentNotice.status==="paid"?<><b>Pembayaran berhasil dikonfirmasi!</b><small>Pendaftaran FT SWEBE kamu sudah aktif.</small>{paymentNotice.whatsappGroupUrl?<a className="btn btn-primary btn-wide" href={paymentNotice.whatsappGroupUrl} target="_blank" rel="noreferrer">GABUNG GRUP WHATSAPP</a>:<small>Link grup WhatsApp untuk sesi ini belum dipasang pengelola.</small>}</>:paymentNotice.status==="pending"?<><b>Pembayaran sedang diverifikasi DANA.</b><small>Halaman akan memperbarui status otomatis. Jangan melakukan pembayaran ulang.</small></>:<><b>Memeriksa pembayaran...</b><small>{paymentNotice.message||"Menunggu konfirmasi DANA."}</small></>}</div></div>}
     <main>
       <section className="hero"><div className="container hero-grid">
         <div><div className="eyebrow"><span className="pulse" /> FAST TOUR FREE FIRE · POWERED BY KFF BOYOLALI</div><h1>MAIN SERIUS.<br/><span>MENANG BARENG.</span></h1><p className="hero-copy">Tempatnya latihan dan adu strategi. Daftarkan tim kamu di FT SWEBE, pilih sesi, dan siap bertanding.</p><div className="hero-actions"><a className="btn btn-primary" href="#jadwal">Lihat Jadwal <span>↗</span></a><button className="btn btn-outline" onClick={() => setModal("login")}>Masuk Member</button></div><div className="hero-stats"><div><b>Rp5K</b><span>Per tim</span></div><div><b>12</b><span>Slot per sesi</span></div><div><b>11</b><span>Sesi harian</span></div></div></div>
