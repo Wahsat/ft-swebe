@@ -318,7 +318,7 @@ export default {
           const toSign="POST:"+endpointPath+":"+bodyHash+":"+timestamp;
           const signed=await crypto.subtle.sign("RSASSA-PKCS1-v1_5",signingKey,new TextEncoder().encode(toSign));
           const signature=btoa(String.fromCharCode(...new Uint8Array(signed)));
-          const danaResponse=await fetch(new URL(endpointPath,apiBase),{method:"POST",headers:{"content-type":"application/json","x-timestamp":timestamp,"x-signature":signature,"x-partner-id":partnerId,"x-external-id":externalId,origin},body:bodyText,signal:AbortSignal.timeout(12000)});
+          const danaResponse=await fetch(new URL(endpointPath,apiBase),{method:"POST",headers:{"content-type":"application/json","x-timestamp":timestamp,"x-signature":signature,"x-partner-id":partnerId,"x-external-id":externalId,"channel-id":partnerId+"-SERVER",origin},body:bodyText,signal:AbortSignal.timeout(12000)});
           const danaResult=await danaResponse.json().catch(()=>({}));
           if(!danaResponse.ok||danaResult.responseCode!=="2005400"||!danaResult.webRedirectUrl)
             return json({ok:false,error:"DANA belum berhasil membuat sesi Hosted Checkout.",danaCode:danaResult.responseCode||null,danaMessage:danaResult.responseMessage||"Respons DANA tidak memuat webRedirectUrl."},502);
