@@ -120,7 +120,7 @@ export default {
           const updatePayment = await fetch(updatePaymentUrl, {
             method: "PATCH",
             headers: { ...authHeaders, Prefer: "return=representation" },
-            body: JSON.stringify({ status: "paid", paid_at: new Date().toISOString() }),
+            body: JSON.stringify({ status: "paid" }),
             signal: AbortSignal.timeout(7000),
           });
           if (!updatePayment.ok) {
