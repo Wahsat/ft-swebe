@@ -46,7 +46,7 @@ export default {
           return response({ responseCode: "4015601", responseMessage: "Invalid webhook headers" }, 401);
         }
 
-        const pemBody = danaPublicKey.replace(/-----BEGIN PUBLIC KEY-----|-----END PUBLIC KEY-----|\\s/g, "");
+        const pemBody = danaPublicKey.replace(/-----BEGIN PUBLIC KEY-----|-----END PUBLIC KEY-----|\s/g, "");
         const publicKeyBytes = Uint8Array.from(atob(pemBody), c => c.charCodeAt(0));
         const publicKey = await crypto.subtle.importKey(
           "spki",
