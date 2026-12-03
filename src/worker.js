@@ -30,6 +30,59 @@ export default {
         return json({ ok: true, service: "ft-swebe-api", status: "ready" });
       }
 
+      if (url.pathname === "/api/webhooks/swebe-pay" && request.method === "POST") {
+        try {
+          if (!env.SWEBE_PAY_WEBHOOK_SECRET) return json({ ok:false, error:"Webhook secret belum dikonfigurasi." },503);
+          const rawBody = await request.text();
+          const supplied = request.headers.get("x-swebe-signature") || "";
+          const match = supplied.match(/^sha256=([a-f0-9]{64})$/i);
+          if (!match) return json({ ok:false, error:"Signature webhook tidak valid." },401);
+          const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(env.SWEBE_PAY_WEBHOOK_SECRET), { name:"HMAC", hash:"SHA-256" }, false, ["verify"]);
+          const signatureBytes = Uint8Array.from(match[1].match(/.{2}/g), x => parseInt(x,16));
+          const valid = await crypto.subtle.verify("HMAC", key, signatureBytes, new TextEncoder().encode(rawBody));
+          if (!valid) return json({ ok:false, error:"Verifikasi signature gagal." },401);
+          const event = JSON.parse(rawBody);
+          if (event.type !== "payment.paid" || !event.data?.id || event.data.status !== "PAID" || event.data.currency !== "IDR") {
+            return json({ ok:false, error:"Format event pembayaran tidak didukung." },422);
+          }
+          const amount = Number(event.data.amount), totalAmount = Number(event.data.total_amount), uniqueCode = Number(event.data.unique_code);
+          if (!Number.isSafeInteger(amount) || !Number.isSafeInteger(totalAmount) || !Number.isSafeInteger(uniqueCode) || amount < 1 || uniqueCode < 0 || uniqueCode > 200 || totalAmount !== amount + uniqueCode) {
+            return json({ ok:false, error:"Nominal pembayaran tidak konsisten." },422);
+          }
+          const supabaseUrl = env.SUPABASE_URL, secretKey = env.SUPABASE_SECRET_KEY;
+          if (!supabaseUrl || !secretKey) return json({ ok:false, error:"Konfigurasi database belum tersedia." },503);
+          const headers = { apikey:secretKey, authorization:"Bearer "+secretKey, "content-type":"application/json" };
+          const txUrl = new URL("/rest/v1/payment_transactions",supabaseUrl);
+          txUrl.searchParams.set("select","id,registration_id,amount,status");
+          txUrl.searchParams.set("provider","eq.swebe_pay");
+          txUrl.searchParams.set("provider_reference","eq."+String(event.data.id));
+          txUrl.searchParams.set("limit","2");
+          const txResponse = await fetch(txUrl,{headers,signal:AbortSignal.timeout(10000)});
+          if (!txResponse.ok) return json({ok:false,error:"Gagal mencari transaksi FT SWEBE."},502);
+          const transactions = await txResponse.json();
+          if (transactions.length !== 1) return json({ok:false,error:"Transaksi gateway tidak ditemukan atau tidak unik."},404);
+          const tx = transactions[0];
+          if (Number(tx.amount) !== amount) return json({ok:false,error:"Nominal dasar invoice tidak cocok."},409);
+          if (tx.status === "paid") return json({ok:true,already_paid:true});
+          if (tx.status !== "pending") return json({ok:false,error:"Transaksi FT SWEBE bukan berstatus pending."},409);
+          const paidAt = Number.isNaN(Date.parse(event.data.paid_at)) ? new Date().toISOString() : new Date(event.data.paid_at).toISOString();
+          const patchUrl = new URL("/rest/v1/payment_transactions",supabaseUrl);
+          patchUrl.searchParams.set("id","eq."+tx.id);
+          patchUrl.searchParams.set("status","eq.pending");
+          const patch = await fetch(patchUrl,{method:"PATCH",headers:{...headers,Prefer:"return=representation"},body:JSON.stringify({status:"paid",paid_at:paidAt}),signal:AbortSignal.timeout(10000)});
+          if (!patch.ok) return json({ok:false,error:"Gagal memperbarui status pembayaran."},502);
+          const updated = await patch.json();
+          if (!updated.length) return json({ok:false,error:"Status transaksi berubah; perlu pemeriksaan ulang."},409);
+          const regUrl = new URL("/rest/v1/registrations",supabaseUrl);
+          regUrl.searchParams.set("id","eq."+tx.registration_id);
+          const regPatch = await fetch(regUrl,{method:"PATCH",headers:{...headers,Prefer:"return=minimal"},body:JSON.stringify({status:"confirmed"}),signal:AbortSignal.timeout(10000)});
+          if (!regPatch.ok) return json({ok:false,error:"Pembayaran tercatat tetapi konfirmasi pendaftaran gagal."},502);
+          return json({ok:true,paid:true,registration_id:tx.registration_id});
+        } catch (error) {
+          return json({ok:false,error:String(error?.message||"Webhook gagal diproses.")},500);
+        }
+      }
+
       if (url.pathname === "/api/me/role" && request.method === "GET") {
         const supabaseUrl = env.SUPABASE_URL;
         const secretKey = env.SUPABASE_SECRET_KEY;
