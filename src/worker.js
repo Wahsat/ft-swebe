@@ -250,6 +250,9 @@ export default {
           }
 
           const gatewayPayment = gatewayPayload.data;
+          if (!gatewayPayment.payment_id || gatewayPayment.invoice !== registration.registration_code) {
+            return json({ ok: false, error: "Respons invoice SWEBE PAY tidak lengkap atau tidak cocok dengan pendaftaran." }, 502);
+          }
           const updateUrl = new URL("/rest/v1/payment_transactions?id=eq." + transaction.id, supabaseUrl);
           const updateResponse = await fetch(updateUrl, {
             method: "PATCH",
