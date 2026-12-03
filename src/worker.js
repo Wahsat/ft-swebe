@@ -147,7 +147,20 @@ export default {
           const registration=(await regRes.json())[0];
           const payRes=await fetch(new URL("/rest/v1/payment_transactions",supabaseUrl),{method:"POST",headers:{...headers,Prefer:"return=minimal"},body:JSON.stringify({registration_id:registration.id,provider:"manual_qris",provider_reference:null,amount:5000,status:"pending"}),signal:AbortSignal.timeout(10000)});
           if(!payRes.ok){await fetch(new URL("/rest/v1/registrations?id=eq."+registration.id,supabaseUrl),{method:"DELETE",headers});await fetch(new URL("/rest/v1/teams?id=eq."+team.id,supabaseUrl),{method:"DELETE",headers});const d=await payRes.text();return json({ok:false,error:"Data pendaftaran tersimpan, tetapi transaksi pembayaran gagal dibuat: "+d.slice(0,300)},502);}
-          return json({ok:true,registration:{id:registration.id,code:registrationCode,teamName,sessionId,fee:5000,status:"pending",member:!!userId,guestAccessCode:userId?null:code},message:"Pendaftaran berhasil dibuat. Pembayaran masih menunggu konfirmasi."},201);
+          let invoice=null, paymentMessage=null;
+          if(env.SWEBE_PAY_API_KEY){
+            try{
+              const gatewayResponse=await fetch("https://pay.swebe.site/api/v1/payments",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+env.SWEBE_PAY_API_KEY},body:JSON.stringify({amount:5000,description:"FT 5K - "+teamName+" - "+registrationCode,idempotency_key:"ft-swebe-"+registration.id}),signal:AbortSignal.timeout(15000)});
+              const gatewayData=await gatewayResponse.json();
+              if(!gatewayResponse.ok||!gatewayData.payment||!gatewayData.qris_payload) throw new Error(gatewayData.error||"Gateway belum dapat membuat QR checkout.");
+              const patchUrl=new URL("/rest/v1/payment_transactions?registration_id=eq."+registration.id,supabaseUrl);
+              const patch=await fetch(patchUrl,{method:"PATCH",headers:{...headers,Prefer:"return=minimal"},body:JSON.stringify({provider:"swebe_pay",provider_reference:gatewayData.payment.id}),signal:AbortSignal.timeout(10000)});
+              if(!patch.ok) throw new Error("Invoice gateway dibuat tetapi transaksi FT SWEBE gagal ditautkan.");
+              invoice={id:gatewayData.payment.id,invoice:gatewayData.payment.invoice,amount:gatewayData.payment.amount,uniqueCode:gatewayData.payment.unique_code,totalAmount:gatewayData.payment.total_amount,expiresAt:gatewayData.payment.expires_at,qrisPayload:gatewayData.qris_payload,livePaymentEnabled:false};
+              paymentMessage=gatewayData.message||"QR checkout berhasil dibuat.";
+            }catch(error){paymentMessage=String(error?.message||"SWEBE PAY belum dapat dihubungi.");}
+          }else{paymentMessage="Konfigurasi SWEBE_PAY_API_KEY belum tersedia pada Worker FT SWEBE.";}
+          return json({ok:true,registration:{id:registration.id,code:registrationCode,teamName,sessionId,fee:5000,status:"pending",member:!!userId,guestAccessCode:userId?null:code},invoice,paymentMessage,message:"Pendaftaran berhasil dibuat. Pembayaran masih menunggu konfirmasi."},201);
         } catch(e) { return json({ok:false,error:"Terjadi kendala saat memproses pendaftaran: "+String(e?.message||e)},502); }
       }
 
