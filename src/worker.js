@@ -151,6 +151,143 @@ export default {
         } catch(e) { return json({ok:false,error:"Terjadi kendala saat memproses pendaftaran: "+String(e?.message||e)},502); }
       }
 
+      if (url.pathname === "/api/public/payments/create" && request.method === "POST") {
+        try {
+          const supabaseUrl = env.SUPABASE_URL;
+          const secretKey = env.SUPABASE_SECRET_KEY;
+          const swebePayApiKey = env.SWEBE_PAY_API_KEY;
+          if (!supabaseUrl || !secretKey || !swebePayApiKey) {
+            return json({ ok: false, error: "Konfigurasi SWEBE PAY belum lengkap." }, 503);
+          }
+
+          const body = await request.json();
+          const registrationId = String(body.registrationId || "");
+          const guestAccessCode = String(body.guestAccessCode || "").trim().toUpperCase();
+          if (!/^[0-9a-f-]{36}$/i.test(registrationId)) {
+            return json({ ok: false, error: "ID pendaftaran tidak valid." }, 400);
+          }
+
+          const headers = {
+            apikey: secretKey,
+            authorization: "Bearer " + secretKey,
+            "content-type": "application/json",
+          };
+
+          let userId = null;
+          const authHeader = request.headers.get("authorization") || "";
+          if (authHeader.startsWith("Bearer ")) {
+            const token = authHeader.slice(7);
+            const userResponse = await fetch(new URL("/auth/v1/user", supabaseUrl), {
+              headers: { apikey: secretKey, authorization: "Bearer " + token },
+              signal: AbortSignal.timeout(8000),
+            });
+            if (!userResponse.ok) return json({ ok: false, error: "Sesi login tidak valid." }, 401);
+            const user = await userResponse.json();
+            userId = user.id;
+          }
+
+          const registrationUrl = new URL("/rest/v1/registrations", supabaseUrl);
+          registrationUrl.searchParams.set("select", "id,registration_code,user_id,guest_code_hash,fee_amount,status,payment_expires_at");
+          registrationUrl.searchParams.set("id", "eq." + registrationId);
+          registrationUrl.searchParams.set("limit", "1");
+          const registrationResponse = await fetch(registrationUrl, { headers, signal: AbortSignal.timeout(8000) });
+          if (!registrationResponse.ok) return json({ ok: false, error: "Gagal memeriksa data pendaftaran." }, 502);
+          const registration = (await registrationResponse.json())[0];
+          if (!registration) return json({ ok: false, error: "Pendaftaran tidak ditemukan." }, 404);
+
+          if (registration.user_id) {
+            if (!userId || userId !== registration.user_id) {
+              return json({ ok: false, error: "Pendaftaran ini hanya dapat diakses oleh akun Member pemiliknya." }, 403);
+            }
+          } else {
+            if (!guestAccessCode || !registration.guest_code_hash) {
+              return json({ ok: false, error: "Masukkan kode akses Guest untuk melanjutkan." }, 401);
+            }
+            const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(guestAccessCode));
+            const suppliedHash = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
+            if (suppliedHash !== registration.guest_code_hash) {
+              return json({ ok: false, error: "Kode akses Guest tidak sesuai." }, 401);
+            }
+          }
+
+          if (registration.status !== "pending") {
+            return json({ ok: false, error: "Pendaftaran ini tidak lagi menunggu pembayaran." }, 409);
+          }
+          if (registration.payment_expires_at && new Date(registration.payment_expires_at).getTime() <= Date.now()) {
+            return json({ ok: false, error: "Batas waktu pendaftaran telah berakhir. Silakan pilih sesi lain." }, 410);
+          }
+
+          const paymentUrl = new URL("/rest/v1/payment_transactions", supabaseUrl);
+          paymentUrl.searchParams.set("select", "id,provider_reference,status");
+          paymentUrl.searchParams.set("registration_id", "eq." + registration.id);
+          paymentUrl.searchParams.set("limit", "1");
+          const paymentResponse = await fetch(paymentUrl, { headers, signal: AbortSignal.timeout(8000) });
+          if (!paymentResponse.ok) return json({ ok: false, error: "Gagal memeriksa transaksi pembayaran." }, 502);
+          const transaction = (await paymentResponse.json())[0];
+          if (!transaction) return json({ ok: false, error: "Data transaksi pendaftaran tidak ditemukan." }, 404);
+
+          const gatewayResponse = await fetch(new URL("/functions/v1/create-payment", supabaseUrl), {
+            method: "POST",
+            headers: {
+              authorization: "Bearer " + swebePayApiKey,
+              "content-type": "application/json",
+              "idempotency-key": "ft-swebe-registration-" + registration.id,
+            },
+            body: JSON.stringify({
+              invoice: registration.registration_code,
+              amount: Number(registration.fee_amount || 5000),
+              description: "Pendaftaran FT SWEBE " + registration.registration_code,
+            }),
+            signal: AbortSignal.timeout(15000),
+          });
+          const gatewayPayload = await gatewayResponse.json().catch(() => ({}));
+          if (!gatewayResponse.ok || !gatewayPayload.success || !gatewayPayload.data) {
+            return json({
+              ok: false,
+              error: "SWEBE PAY belum berhasil membuat invoice.",
+              gatewayError: gatewayPayload.error || "GATEWAY_REQUEST_FAILED",
+            }, gatewayResponse.status >= 400 && gatewayResponse.status < 500 ? gatewayResponse.status : 502);
+          }
+
+          const gatewayPayment = gatewayPayload.data;
+          if (!gatewayPayment.payment_id || gatewayPayment.invoice !== registration.registration_code) {
+            return json({ ok: false, error: "Respons invoice SWEBE PAY tidak lengkap atau tidak cocok dengan pendaftaran." }, 502);
+          }
+          const updateUrl = new URL("/rest/v1/payment_transactions?id=eq." + transaction.id, supabaseUrl);
+          const updateResponse = await fetch(updateUrl, {
+            method: "PATCH",
+            headers: { ...headers, Prefer: "return=minimal" },
+            body: JSON.stringify({
+              provider: "swebe_pay",
+              provider_reference: gatewayPayment.payment_id,
+              amount: Number(registration.fee_amount || 5000),
+            }),
+            signal: AbortSignal.timeout(10000),
+          });
+          if (!updateResponse.ok) {
+            return json({ ok: false, error: "Invoice SWEBE PAY berhasil dibuat, tetapi pencatatan transaksi FT SWEBE gagal. Silakan coba lagi." }, 502);
+          }
+
+          return json({
+            ok: true,
+            payment: {
+              paymentId: gatewayPayment.payment_id,
+              invoice: gatewayPayment.invoice,
+              amount: gatewayPayment.amount,
+              totalAmount: gatewayPayment.total_amount,
+              currency: gatewayPayment.currency,
+              status: gatewayPayment.status,
+              expiresAt: gatewayPayment.expires_at,
+              qrisReady: gatewayPayment.qris_ready === true,
+              paymentUrl: gatewayPayment.payment_url || null,
+            },
+            message: "Invoice SWEBE PAY berhasil dibuat.",
+          }, 201);
+        } catch (error) {
+          return json({ ok: false, error: "Gagal membuat invoice SWEBE PAY: " + String(error?.message || error) }, 502);
+        }
+      }
+
       const staffApi = url.pathname.startsWith("/api/owner/");
       if (staffApi) {
         try {
