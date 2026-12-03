@@ -42,8 +42,11 @@ export default {
           const valid = await crypto.subtle.verify("HMAC", key, signatureBytes, new TextEncoder().encode(rawBody));
           if (!valid) return json({ ok:false, error:"Verifikasi signature gagal." },401);
           const event = JSON.parse(rawBody);
+          if (event.type === "webhook.test" && event.data?.test === true) {
+            return json({ ok:true, test:true, message:"Signature webhook valid; FT SWEBE menerima event uji tanpa mengubah transaksi." });
+          }
           if (event.type !== "payment.paid" || !event.data?.id || event.data.status !== "PAID" || event.data.currency !== "IDR") {
-            return json({ ok:false, error:"Format event pembayaran tidak didukung." },422);
+            return json({ok:false,error:"Format event pembayaran tidak didukung."},422);
           }
           const amount = Number(event.data.amount), totalAmount = Number(event.data.total_amount), uniqueCode = Number(event.data.unique_code);
           if (!Number.isSafeInteger(amount) || !Number.isSafeInteger(totalAmount) || !Number.isSafeInteger(uniqueCode) || amount < 1 || uniqueCode < 0 || uniqueCode > 200 || totalAmount !== amount + uniqueCode) {
@@ -63,16 +66,17 @@ export default {
           if (transactions.length !== 1) return json({ok:false,error:"Transaksi gateway tidak ditemukan atau tidak unik."},404);
           const tx = transactions[0];
           if (Number(tx.amount) !== amount) return json({ok:false,error:"Nominal dasar invoice tidak cocok."},409);
-          if (tx.status === "paid") return json({ok:true,already_paid:true});
-          if (tx.status !== "pending") return json({ok:false,error:"Transaksi FT SWEBE bukan berstatus pending."},409);
+          if (!["pending","paid"].includes(tx.status)) return json({ok:false,error:"Transaksi FT SWEBE bukan berstatus pending atau paid."},409);
           const paidAt = Number.isNaN(Date.parse(event.data.paid_at)) ? new Date().toISOString() : new Date(event.data.paid_at).toISOString();
-          const patchUrl = new URL("/rest/v1/payment_transactions",supabaseUrl);
-          patchUrl.searchParams.set("id","eq."+tx.id);
-          patchUrl.searchParams.set("status","eq.pending");
-          const patch = await fetch(patchUrl,{method:"PATCH",headers:{...headers,Prefer:"return=representation"},body:JSON.stringify({status:"paid",paid_at:paidAt}),signal:AbortSignal.timeout(10000)});
-          if (!patch.ok) return json({ok:false,error:"Gagal memperbarui status pembayaran."},502);
-          const updated = await patch.json();
-          if (!updated.length) return json({ok:false,error:"Status transaksi berubah; perlu pemeriksaan ulang."},409);
+          if (tx.status === "pending") {
+            const patchUrl = new URL("/rest/v1/payment_transactions",supabaseUrl);
+            patchUrl.searchParams.set("id","eq."+tx.id);
+            patchUrl.searchParams.set("status","eq.pending");
+            const patch = await fetch(patchUrl,{method:"PATCH",headers:{...headers,Prefer:"return=representation"},body:JSON.stringify({status:"paid",paid_at:paidAt}),signal:AbortSignal.timeout(10000)});
+            if (!patch.ok) return json({ok:false,error:"Gagal memperbarui status pembayaran."},502);
+            const updated = await patch.json();
+            if (!updated.length) return json({ok:false,error:"Status transaksi berubah; perlu pemeriksaan ulang."},409);
+          }
           const regUrl = new URL("/rest/v1/registrations",supabaseUrl);
           regUrl.searchParams.set("id","eq."+tx.registration_id);
           const regPatch = await fetch(regUrl,{method:"PATCH",headers:{...headers,Prefer:"return=minimal"},body:JSON.stringify({status:"confirmed"}),signal:AbortSignal.timeout(10000)});
