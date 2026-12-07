@@ -77,14 +77,34 @@ export default {
             const updated = await patch.json();
             if (!updated.length) return json({ok:false,error:"Status transaksi berubah; perlu pemeriksaan ulang."},409);
           }
-          const confirmUrl = new URL("/rest/v1/rpc/confirm_registration_paid",supabaseUrl);
-          const confirmResponse = await fetch(confirmUrl,{method:"POST",headers,body:JSON.stringify({p_registration_id:tx.registration_id}),signal:AbortSignal.timeout(10000)});
-          if (!confirmResponse.ok) {
-            const dbError = (await confirmResponse.text()).slice(0,1200);
-            return json({ok:false,error:"Pembayaran tercatat tetapi konfirmasi pendaftaran melalui fungsi database gagal.",database_status:confirmResponse.status,database_error:dbError||"Tidak ada detail dari database."},502);
+          // Confirm the registration directly through PostgREST. This avoids
+          // depending on a cached RPC signature; the service role must have
+          // UPDATE permission on public.registrations.
+          const registrationUrl = new URL("/rest/v1/registrations",supabaseUrl);
+          registrationUrl.searchParams.set("id","eq."+tx.registration_id);
+          registrationUrl.searchParams.set("status","in.(pending,confirmed)");
+          const registrationPatch = await fetch(registrationUrl,{
+            method:"PATCH",
+            headers:{...headers,Prefer:"return=representation"},
+            body:JSON.stringify({status:"confirmed"}),
+            signal:AbortSignal.timeout(10000)
+          });
+          if (!registrationPatch.ok) {
+            const dbError = (await registrationPatch.text()).slice(0,1200);
+            return json({ok:false,error:"Pembayaran tercatat tetapi konfirmasi pendaftaran gagal.",database_status:registrationPatch.status,database_error:dbError||"Tidak ada detail dari database."},502);
           }
-          const confirmed = await confirmResponse.json();
-          if (confirmed !== true) return json({ok:false,error:"Pembayaran tercatat tetapi pendaftaran tidak ditemukan untuk dikonfirmasi.",database_status:404},404);
+          const confirmedRows = await registrationPatch.json();
+          if (!confirmedRows.length) {
+            const checkUrl = new URL("/rest/v1/registrations",supabaseUrl);
+            checkUrl.searchParams.set("select","id,status");
+            checkUrl.searchParams.set("id","eq."+tx.registration_id);
+            checkUrl.searchParams.set("limit","1");
+            const checkResponse = await fetch(checkUrl,{headers,signal:AbortSignal.timeout(8000)});
+            const currentRows = checkResponse.ok ? await checkResponse.json() : [];
+            if (currentRows[0]?.status !== "confirmed") {
+              return json({ok:false,error:"Pembayaran tercatat tetapi pendaftaran tidak ditemukan atau belum terkonfirmasi.",database_status:404},404);
+            }
+          }
           return json({ok:true,paid:true,registration_id:tx.registration_id});
         } catch (error) {
           return json({ok:false,error:String(error?.message||"Webhook gagal diproses.")},500);
