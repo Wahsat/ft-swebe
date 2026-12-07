@@ -75,4 +75,5 @@ begin
 end;
 $$;
 
+revoke all on function public.create_offline_order(uuid,uuid,text,text,text,integer,uuid,text) from public, anon, authenticated;
 grant execute on function public.create_offline_order(uuid,uuid,text,text,text,integer,uuid,text) to service_role;
