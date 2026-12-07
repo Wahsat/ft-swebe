@@ -395,7 +395,8 @@ export default function App() {
     </main>
     <footer><div className="container footer-row"><Brand /><span>© {new Date().getFullYear()} SWEBE PORTAL · Powered by KFF Boyolali.</span><button className="footer-admin" onClick={() => setModal("dashboard")}>Panel Pengelola</button></div></footer>
     {registrationSession && <RegistrationModal session={registrationSession} onClose={() => setRegistrationSession(null)} />}
-    {modal === "login" && <LoginModal onClose={() => setModal("")} onAuthenticated={(account) => { if(account.role === "member"){setMemberAccount(account);setModal("");}else{setStaffAccount(account);setModal("dashboard");} }} />}\n    {modal === "member" && <MemberDashboard onClose={() => setModal("")} onSignOut={async () => { await supabase.auth.signOut(); setMemberAccount(null); setModal(""); }} />}
+    {modal === "login" && <LoginModal onClose={() => setModal("")} onAuthenticated={(account) => { if(account.role === "member"){setMemberAccount(account);setModal("");}else{setStaffAccount(account);setModal("dashboard");} }} />}
+    {modal === "member" && <MemberDashboard onClose={() => setModal("")} onSignOut={async () => { await supabase.auth.signOut(); setMemberAccount(null); setModal(""); }} />}
     {recoveryMode && <div className="modal-backdrop"><section className="modal"><div className="eyebrow">PEMULIHAN AKUN</div><h2>Buat password baru</h2><p className="muted">Masukkan password baru untuk akun Owner.</p><form onSubmit={saveNewPassword}><label>Password baru<input type="password" minLength={8} value={newPassword} onChange={e => setNewPassword(e.target.value)} required /></label><button className="btn btn-primary btn-wide">Simpan password baru</button></form>{recoveryMessage && <p className="form-note">{recoveryMessage}</p>}</section></div> }
     <AdminChatWidget />
   </div>;
