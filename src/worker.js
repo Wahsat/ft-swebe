@@ -369,6 +369,34 @@ export default {
         } catch(e) { return json({ok:false,error:"Terjadi kendala saat memproses pendaftaran: "+String(e?.message||e)},502); }
       }
 
+      if (url.pathname === "/api/member/history" && request.method === "GET") {
+        try {
+          const base=env.SUPABASE_URL,key=env.SUPABASE_SECRET_KEY,auth=request.headers.get("authorization")||"";
+          if(!base||!key||!auth.startsWith("Bearer "))return json({ok:false,error:"Silakan masuk sebagai Member."},401);
+          const userResponse=await fetch(new URL("/auth/v1/user",base),{headers:{apikey:key,authorization:auth},signal:AbortSignal.timeout(8000)});
+          if(!userResponse.ok)return json({ok:false,error:"Sesi login tidak valid."},401);
+          const user=await userResponse.json();
+          if(!user.email_confirmed_at)return json({ok:false,error:"Email belum diverifikasi."},403);
+          const h={apikey:key,authorization:"Bearer "+key,"content-type":"application/json"};
+          const q=new URL("/rest/v1/registrations",base);q.searchParams.set("select","id,registration_code,status,created_at,session_id,team_id,user_id");q.searchParams.set("user_id","eq."+user.id);q.searchParams.set("order","created_at.desc");q.searchParams.set("limit","100");
+          const [rr,sr]=await Promise.all([fetch(q,{headers:h}),fetch(new URL("/rest/v1/sessions?select=id,session_name,operational_date,starts_at&limit=500",base),{headers:h})]);
+          if(!rr.ok||!sr.ok)return json({ok:false,error:"Gagal memuat riwayat FT 5K."},502);
+          const registrations=await rr.json(),sessions=await sr.json(),sessionMap=Object.fromEntries(sessions.map(x=>[x.id,x]));
+          const ids=registrations.map(x=>x.id);let payments=[];
+          if(ids.length){const p=new URL("/rest/v1/payment_transactions",base);p.searchParams.set("select","registration_id,amount,status,paid_at,created_at");p.searchParams.set("registration_id","in.("+ids.join(",")+")");const pr=await fetch(p,{headers:h});if(pr.ok)payments=await pr.json();}
+          const payMap=Object.fromEntries(payments.map(x=>[x.registration_id,x]));
+          const oq=new URL("/rest/v1/offline_registrations",base);oq.searchParams.set("select","id,registration_code,team_name,captain_name,status,fee_amount,created_at,event_id,event_mode_id,order_id,user_id");oq.searchParams.set("user_id","eq."+user.id);oq.searchParams.set("order","created_at.desc");oq.searchParams.set("limit","100");
+          const or=await fetch(oq,{headers:h});if(!or.ok)return json({ok:false,error:"Gagal memuat riwayat Tour Offline."},502);
+          const offline=await or.json(),eventIds=[...new Set(offline.map(x=>x.event_id))],modeIds=[...new Set(offline.map(x=>x.event_mode_id))],orderIds=[...new Set(offline.map(x=>x.order_id))];
+          let events=[],modes=[],offlinePayments=[];
+          if(eventIds.length){const u=new URL("/rest/v1/offline_events",base);u.searchParams.set("select","id,title,event_date,location");u.searchParams.set("id","in.("+eventIds.join(",")+")");const r=await fetch(u,{headers:h});if(r.ok)events=await r.json();}
+          if(modeIds.length){const u=new URL("/rest/v1/offline_event_modes",base);u.searchParams.set("select","id,mode");u.searchParams.set("id","in.("+modeIds.join(",")+")");const r=await fetch(u,{headers:h});if(r.ok)modes=await r.json();}
+          if(orderIds.length){const u=new URL("/rest/v1/offline_payments",base);u.searchParams.set("select","order_id,status,total_amount,paid_at,created_at");u.searchParams.set("order_id","in.("+orderIds.join(",")+")");const r=await fetch(u,{headers:h});if(r.ok)offlinePayments=await r.json();}
+          const eventMap=Object.fromEntries(events.map(x=>[x.id,x])),modeMap=Object.fromEntries(modes.map(x=>[x.id,x.mode])),offlinePayMap=Object.fromEntries(offlinePayments.map(x=>[x.order_id,x]));
+          return json({ok:true,profile:{id:user.id,email:user.email,fullName:user.user_metadata?.full_name||"",whatsapp:user.user_metadata?.whatsapp||"",emailVerifiedAt:user.email_confirmed_at,createdAt:user.created_at},ft5k:registrations.map(x=>({...x,session:sessionMap[x.session_id]||null,payment:payMap[x.id]||null})),offline:offline.map(x=>({...x,event:eventMap[x.event_id]||null,mode:modeMap[x.event_mode_id]||null,payment:offlinePayMap[x.order_id]||null}))});
+        }catch(e){return json({ok:false,error:String(e?.message||e)},502);}
+      }
+
       const staffApi = url.pathname.startsWith("/api/owner/");
       if (staffApi) {
         try {
@@ -449,6 +477,34 @@ export default {
             }
             const regMap=Object.fromEntries(registrations.map(x=>[x.id,x]));
             return json({ok:true,payments:payments.map(x=>({...x,registration:regMap[x.registration_id]||null}))});
+          }
+          if (url.pathname === "/api/owner/members" && request.method === "GET") {
+            if(ctx.staff.role!=="owner")return json({ok:false,error:"Hanya Owner yang dapat mengelola Member."},403);
+            const page=Math.max(1,Math.min(20,Number(url.searchParams.get("page")||1)));
+            const r=await fetch(new URL("/auth/v1/admin/users?page="+page+"&per_page=100",ctx.supabaseUrl),{headers:{apikey:ctx.secretKey,authorization:"Bearer "+ctx.secretKey},signal:AbortSignal.timeout(12000)});
+            if(!r.ok)return json({ok:false,error:"Gagal mengambil daftar akun Member: "+(await r.text()).slice(0,350)},502);
+            const payload=await r.json(),users=payload.users||[],ids=users.map(x=>x.id);
+            let roles=[];
+            if(ids.length){const q=new URL("/rest/v1/staff_roles",ctx.supabaseUrl);q.searchParams.set("select","user_id,role,is_active");q.searchParams.set("user_id","in.("+ids.join(",")+")");const rr=await fetch(q,{headers,signal:AbortSignal.timeout(8000)});if(!rr.ok)return json({ok:false,error:"Gagal memeriksa peran akun."},502);roles=await rr.json();}
+            const roleMap=Object.fromEntries(roles.map(x=>[x.user_id,x]));
+            return json({ok:true,members:users.filter(x=>!roleMap[x.id]).map(x=>({id:x.id,email:x.email||"",fullName:x.user_metadata?.full_name||"",whatsapp:x.user_metadata?.whatsapp||"",createdAt:x.created_at||null,lastSignInAt:x.last_sign_in_at||null,emailConfirmedAt:x.email_confirmed_at||null,bannedUntil:x.banned_until||null})),page,hasMore:users.length===100});
+          }
+          if (url.pathname === "/api/owner/members" && request.method === "PATCH") {
+            if(ctx.staff.role!=="owner")return json({ok:false,error:"Hanya Owner yang dapat mengubah status Member."},403);
+            const body=await request.json(),id=String(body.userId||"");
+            if(!/^[0-9a-f-]{36}$/i.test(id)||typeof body.isActive!=="boolean"||id===ctx.user.id)return json({ok:false,error:"Data akun tidak valid."},400);
+            const q=new URL("/auth/v1/admin/users/"+id,ctx.supabaseUrl);
+            const r=await fetch(q,{method:"PUT",headers:{apikey:ctx.secretKey,authorization:"Bearer "+ctx.secretKey,"content-type":"application/json"},body:JSON.stringify({ban_duration:body.isActive?"none":"876000h"}),signal:AbortSignal.timeout(10000)});
+            if(!r.ok)return json({ok:false,error:"Gagal mengubah status akun: "+(await r.text()).slice(0,350)},502);
+            return json({ok:true});
+          }
+          if (url.pathname === "/api/owner/members/reset-password" && request.method === "POST") {
+            if(ctx.staff.role!=="owner")return json({ok:false,error:"Hanya Owner yang dapat mengirim reset password."},403);
+            const body=await request.json(),email=String(body.email||"").trim().toLowerCase();
+            if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))return json({ok:false,error:"Email tidak valid."},400);
+            const r=await fetch(new URL("/auth/v1/recover",ctx.supabaseUrl),{method:"POST",headers:{apikey:ctx.secretKey,"content-type":"application/json"},body:JSON.stringify({email,redirect_to:new URL("/",request.url).toString()}),signal:AbortSignal.timeout(10000)});
+            if(!r.ok)return json({ok:false,error:"Permintaan reset password gagal diproses."},502);
+            return json({ok:true,message:"Jika email terdaftar, tautan reset password akan dikirim."});
           }
           if (url.pathname === "/api/owner/admins" && request.method === "GET") {
             if (ctx.staff.role !== "owner") return json({ok:false,error:"Hanya Owner yang dapat mengelola Admin."},403);
