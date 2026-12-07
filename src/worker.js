@@ -559,6 +559,20 @@ export default {
             return json({ok:true,created:await r.json()});
           }
           if (url.pathname.startsWith("/api/owner/offline/") && ctx.staff.role !== "owner") return json({ok:false,error:"Fitur Tour Offline hanya dapat dikelola Owner."},403);
+          if (url.pathname === "/api/owner/offline/poster" && request.method === "POST") {
+            const form = await request.formData();
+            const file = form.get("poster");
+            if (!file || typeof file.arrayBuffer !== "function") return json({ok:false,error:"Pilih file poster terlebih dahulu."},400);
+            const allowed = {"image/jpeg":"jpg","image/png":"png","image/webp":"webp"};
+            if (!allowed[file.type] || file.size < 1 || file.size > 5*1024*1024) return json({ok:false,error:"Poster harus JPG, PNG, atau WEBP dengan ukuran maksimal 5 MB."},400);
+            const bytes = await file.arrayBuffer();
+            const key = crypto.randomUUID()+"."+allowed[file.type];
+            const objectUrl = new URL("/storage/v1/object/offline-posters/"+key,ctx.supabaseUrl);
+            const uploaded = await fetch(objectUrl,{method:"POST",headers:{apikey:ctx.secretKey,authorization:"Bearer "+ctx.secretKey,"content-type":file.type,"x-upsert":"false"},body:bytes,signal:AbortSignal.timeout(20000)});
+            if (!uploaded.ok) return json({ok:false,error:"Upload poster ke Supabase Storage gagal: "+(await uploaded.text()).slice(0,350)},502);
+            const publicUrl = new URL("/storage/v1/object/public/offline-posters/"+key,ctx.supabaseUrl).toString();
+            return json({ok:true,url:publicUrl,path:key},201);
+          }
           if (url.pathname === "/api/owner/offline/events" && request.method === "GET") {
             const q=new URL("/rest/v1/offline_events",ctx.supabaseUrl);
             q.searchParams.set("select","*"); q.searchParams.set("order","created_at.desc"); q.searchParams.set("limit","100");
