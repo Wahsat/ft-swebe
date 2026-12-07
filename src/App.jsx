@@ -96,7 +96,7 @@ function LoginModal({ onClose, onAuthenticated }) {
   const [fullName, setFullName] = useState("");
   const [whatsapp, setWhatsapp] = useState("");
   const handleResetRequest = async () => {
-    if (!email) { setMessage("Masukkan email akun Owner terlebih dahulu."); return; }
+    if (!email) { setMessage("Masukkan email akun yang terdaftar terlebih dahulu."); return; }
     setBusy(true); setMessage("");
     const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin });
     setBusy(false);
@@ -354,7 +354,7 @@ export default function App() {
   const saveNewPassword = async (e) => {
     e.preventDefault(); setRecoveryMessage("");
     const { error } = await supabase.auth.updateUser({ password: newPassword });
-    setRecoveryMessage(error ? error.message : "Password Owner berhasil diperbarui. Silakan masuk kembali.");
+    setRecoveryMessage(error ? error.message : "Password akun berhasil diperbarui. Silakan masuk kembali.");
     if (!error) { setRecoveryMode(false); setNewPassword(""); await supabase.auth.signOut(); }
   };
   // Saat halaman pertama kali dibuka atau di-refresh, arahkan langsung ke pilihan sesi FT 5K.
@@ -399,7 +399,7 @@ export default function App() {
     {registrationSession && <RegistrationModal session={registrationSession} onClose={() => setRegistrationSession(null)} />}
     {modal === "login" && <LoginModal onClose={() => setModal("")} onAuthenticated={(account) => { if(account.role === "member"){setMemberAccount(account);setModal("");}else{setStaffAccount(account);setModal("dashboard");} }} />}
     {modal === "member" && <MemberDashboard onClose={() => setModal("")} onSignOut={async () => { await supabase.auth.signOut(); setMemberAccount(null); setModal(""); }} />}
-    {recoveryMode && <div className="modal-backdrop"><section className="modal"><div className="eyebrow">PEMULIHAN AKUN</div><h2>Buat password baru</h2><p className="muted">Masukkan password baru untuk akun Owner.</p><form onSubmit={saveNewPassword}><label>Password baru<input type="password" minLength={8} value={newPassword} onChange={e => setNewPassword(e.target.value)} required /></label><button className="btn btn-primary btn-wide">Simpan password baru</button></form>{recoveryMessage && <p className="form-note">{recoveryMessage}</p>}</section></div> }
+    {recoveryMode && <div className="modal-backdrop"><section className="modal"><div className="eyebrow">PEMULIHAN AKUN</div><h2>Buat password baru</h2><p className="muted">Masukkan password baru untuk akun SWEBE.</p><form onSubmit={saveNewPassword}><label>Password baru<input type="password" minLength={8} value={newPassword} onChange={e => setNewPassword(e.target.value)} required /></label><button className="btn btn-primary btn-wide">Simpan password baru</button></form>{recoveryMessage && <p className="form-note">{recoveryMessage}</p>}</section></div> }
     <AdminChatWidget />
   </div>;
 }
