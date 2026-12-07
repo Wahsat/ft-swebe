@@ -567,11 +567,11 @@ export default {
             const title=String(body.title||"").trim(), description=String(body.description||"").trim(), location=String(body.location||"").trim();
             const fee=Number(body.registrationFee), eventDate=String(body.eventDate||"");
             const modes=Array.isArray(body.modes)?body.modes:[];
-            if(title.length<3||title.length>120||!Number.isSafeInteger(fee)||fee<1||!/^\\d{4}-\\d{2}-\\d{2}$/.test(eventDate)||!modes.length||modes.length>2) return json({ok:false,error:"Nama, tanggal, harga, dan minimal satu mode turnamen wajib diisi."},400);
+            if(title.length<3||title.length>120||!Number.isSafeInteger(fee)||fee<1||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(eventDate)||!modes.length||modes.length>2) return json({ok:false,error:"Nama, tanggal, harga, dan minimal satu mode turnamen wajib diisi."},400);
             const normalized=[];
             for(const m of modes){
               const mode=String(m.mode||"").toUpperCase(), max=Number(m.maxSlots), multi=mode==="CS"&&!!m.allowMultiSlot, perTeam=multi?Number(m.maxSlotsPerTeam):1, link=String(m.whatsappGroupUrl||"").trim();
-              if(!["BR","CS"].includes(mode)||!Number.isSafeInteger(max)||max<1||!Number.isSafeInteger(perTeam)||perTeam<1||perTeam>max||(mode==="BR"&&(m.allowMultiSlot||perTeam!==1))||(link&&!/^https:\\/\\/(chat\\.)?whatsapp\\.com\\//i.test(link))) return json({ok:false,error:"Pengaturan mode, kuota, multi-slot, atau link WhatsApp tidak valid."},400);
+              if(!["BR","CS"].includes(mode)||!Number.isSafeInteger(max)||max<1||!Number.isSafeInteger(perTeam)||perTeam<1||perTeam>max||(mode==="BR"&&(m.allowMultiSlot||perTeam!==1))||(link&&(!/^https:\/\/(chat\.)?whatsapp\.com\//i.test(link)||link.length>500))) return json({ok:false,error:"Pengaturan mode, kuota, multi-slot, atau link WhatsApp tidak valid."},400);
               normalized.push({mode,max_slots:max,allow_multi_slot:multi,max_slots_per_team:perTeam,whatsapp_group_url:link||null});
             }
             if(new Set(normalized.map(x=>x.mode)).size!==normalized.length)return json({ok:false,error:"Mode turnamen tidak boleh duplikat."},400);
@@ -603,7 +603,7 @@ export default {
               const current=await cr.json();
               for(const m of body.modes){
                 const mode=String(m.mode||"").toUpperCase(),max=Number(m.maxSlots),multi=mode==="CS"&&!!m.allowMultiSlot,per=multi?Number(m.maxSlotsPerTeam):1,link=String(m.whatsappGroupUrl||"").trim();
-                if(!["BR","CS"].includes(mode)||!Number.isSafeInteger(max)||max<1||!Number.isSafeInteger(per)||per<1||per>max||(mode==="BR"&&(m.allowMultiSlot||per!==1))||(link&&!/^https:\\/\\/(chat\\.)?whatsapp\\.com\\//i.test(link)))return json({ok:false,error:"Pengaturan mode tidak valid."},400);
+                if(!["BR","CS"].includes(mode)||!Number.isSafeInteger(max)||max<1||!Number.isSafeInteger(per)||per<1||per>max||(mode==="BR"&&(m.allowMultiSlot||per!==1))||(link&&(!/^https:\/\/(chat\.)?whatsapp\.com\//i.test(link)||link.length>500)))return json({ok:false,error:"Pengaturan mode tidak valid."},400);
                 const old=current.find(x=>x.mode===mode);
                 if(old){const u=new URL("/rest/v1/offline_event_modes",ctx.supabaseUrl);u.searchParams.set("id","eq."+old.id);const r=await fetch(u,{method:"PATCH",headers:{...headers,Prefer:"return=minimal"},body:JSON.stringify({max_slots:max,allow_multi_slot:multi,max_slots_per_team:per,whatsapp_group_url:link||null}),signal:AbortSignal.timeout(8000)});if(!r.ok)return json({ok:false,error:"Gagal memperbarui mode: "+(await r.text()).slice(0,300)},502);}
                 else {if(hasRegistrations)return json({ok:false,error:"Mode baru tidak dapat ditambahkan setelah pendaftaran dimulai."},409);const r=await fetch(new URL("/rest/v1/offline_event_modes",ctx.supabaseUrl),{method:"POST",headers:{...headers,Prefer:"return=minimal"},body:JSON.stringify({event_id:id,mode,max_slots:max,allow_multi_slot:multi,max_slots_per_team:per,whatsapp_group_url:link||null}),signal:AbortSignal.timeout(8000)});if(!r.ok)return json({ok:false,error:"Gagal menambahkan mode."},502);}
