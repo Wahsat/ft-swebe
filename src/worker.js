@@ -150,6 +150,7 @@ export default {
             return json({ ok: false, error: "Sesi login tidak valid atau sudah berakhir." }, 401);
           }
           const user = await userResponse.json();
+          if (user.banned_until && Date.parse(user.banned_until) > Date.now()) return json({ ok:false, error:"Akun dinonaktifkan. Hubungi Owner SWEBE." },403);
           const query = new URL("/rest/v1/staff_roles", supabaseUrl);
           query.searchParams.set("select", "role,display_name");
           query.searchParams.set("user_id", "eq." + user.id);
@@ -376,6 +377,7 @@ export default {
           const userResponse=await fetch(new URL("/auth/v1/user",base),{headers:{apikey:key,authorization:auth},signal:AbortSignal.timeout(8000)});
           if(!userResponse.ok)return json({ok:false,error:"Sesi login tidak valid."},401);
           const user=await userResponse.json();
+          if(user.banned_until&&Date.parse(user.banned_until)>Date.now())return json({ok:false,error:"Akun dinonaktifkan. Hubungi Owner SWEBE."},403);
           if(!user.email_confirmed_at)return json({ok:false,error:"Email belum diverifikasi."},403);
           const h={apikey:key,authorization:"Bearer "+key,"content-type":"application/json"};
           const q=new URL("/rest/v1/registrations",base);q.searchParams.set("select","id,registration_code,status,created_at,session_id,team_id,user_id");q.searchParams.set("user_id","eq."+user.id);q.searchParams.set("order","created_at.desc");q.searchParams.set("limit","100");
