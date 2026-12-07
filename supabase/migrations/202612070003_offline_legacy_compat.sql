@@ -88,7 +88,7 @@ CREATE TABLE IF NOT EXISTS public.offline_event_modes (
   ),
   CHECK (
     whatsapp_group_url IS NULL
-    OR whatsapp_group_url ~ '^https://(chat\\.)?whatsapp\\.com/'
+    OR whatsapp_group_url ~ '^https://(chat\.)?whatsapp\.com/'
   )
 );
 
