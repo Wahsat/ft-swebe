@@ -502,7 +502,7 @@ export default {
             if(ctx.staff.role!=="owner")return json({ok:false,error:"Hanya Owner yang dapat mengirim reset password."},403);
             const body=await request.json(),email=String(body.email||"").trim().toLowerCase();
             if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))return json({ok:false,error:"Email tidak valid."},400);
-            const r=await fetch(new URL("/auth/v1/recover",ctx.supabaseUrl),{method:"POST",headers:{apikey:ctx.secretKey,"content-type":"application/json"},body:JSON.stringify({email,redirect_to:new URL("/",request.url).toString()}),signal:AbortSignal.timeout(10000)});
+            const r=await fetch(new URL("/auth/v1/recover?redirect_to="+encodeURIComponent(new URL("/",request.url).toString()),ctx.supabaseUrl),{method:"POST",headers:{apikey:ctx.secretKey,"content-type":"application/json"},body:JSON.stringify({email}),signal:AbortSignal.timeout(10000)});
             if(!r.ok)return json({ok:false,error:"Permintaan reset password gagal diproses."},502);
             return json({ok:true,message:"Jika email terdaftar, tautan reset password akan dikirim."});
           }
