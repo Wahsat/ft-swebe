@@ -560,15 +560,18 @@ export default {
           }
           if (url.pathname.startsWith("/api/owner/offline/") && ctx.staff.role !== "owner") return json({ok:false,error:"Fitur Tour Offline hanya dapat dikelola Owner."},403);
           if (url.pathname === "/api/owner/offline/poster" && request.method === "POST") {
-            const form = await request.formData();
-            const file = form.get("poster");
-            if (!file || typeof file.arrayBuffer !== "function") return json({ok:false,error:"Pilih file poster terlebih dahulu."},400);
+            // Accept the image as a raw request body. This avoids multipart
+            // parsing differences across browsers and Cloudflare Worker runtimes.
+            const contentType = (request.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
             const allowed = {"image/jpeg":"jpg","image/png":"png","image/webp":"webp"};
-            if (!allowed[file.type] || file.size < 1 || file.size > 5*1024*1024) return json({ok:false,error:"Poster harus JPG, PNG, atau WEBP dengan ukuran maksimal 5 MB."},400);
-            const bytes = await file.arrayBuffer();
-            const key = crypto.randomUUID()+"."+allowed[file.type];
+            if (!allowed[contentType]) return json({ok:false,error:"Format poster harus JPG, PNG, atau WEBP."},400);
+            const declaredSize = Number(request.headers.get("content-length") || 0);
+            if (declaredSize > 5*1024*1024) return json({ok:false,error:"Ukuran poster maksimal 5 MB."},413);
+            const bytes = await request.arrayBuffer();
+            if (bytes.byteLength < 1 || bytes.byteLength > 5*1024*1024) return json({ok:false,error:"Ukuran poster harus 1 byte sampai 5 MB."},400);
+            const key = crypto.randomUUID()+"."+allowed[contentType];
             const objectUrl = new URL("/storage/v1/object/offline-posters/"+key,ctx.supabaseUrl);
-            const uploaded = await fetch(objectUrl,{method:"POST",headers:{apikey:ctx.secretKey,authorization:"Bearer "+ctx.secretKey,"content-type":file.type,"x-upsert":"false"},body:bytes,signal:AbortSignal.timeout(20000)});
+            const uploaded = await fetch(objectUrl,{method:"POST",headers:{apikey:ctx.secretKey,authorization:"Bearer "+ctx.secretKey,"content-type":contentType,"x-upsert":"false"},body:bytes,signal:AbortSignal.timeout(20000)});
             if (!uploaded.ok) return json({ok:false,error:"Upload poster ke Supabase Storage gagal: "+(await uploaded.text()).slice(0,350)},502);
             const publicUrl = new URL("/storage/v1/object/public/offline-posters/"+key,ctx.supabaseUrl).toString();
             return json({ok:true,url:publicUrl,path:key},201);
