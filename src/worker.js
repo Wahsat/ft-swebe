@@ -79,8 +79,13 @@ export default {
           }
           const regUrl = new URL("/rest/v1/registrations",supabaseUrl);
           regUrl.searchParams.set("id","eq."+tx.registration_id);
-          const regPatch = await fetch(regUrl,{method:"PATCH",headers:{...headers,Prefer:"return=minimal"},body:JSON.stringify({status:"confirmed"}),signal:AbortSignal.timeout(10000)});
-          if (!regPatch.ok) return json({ok:false,error:"Pembayaran tercatat tetapi konfirmasi pendaftaran gagal."},502);
+          const regPatch = await fetch(regUrl,{method:"PATCH",headers:{...headers,Prefer:"return=representation"},body:JSON.stringify({status:"confirmed"}),signal:AbortSignal.timeout(10000)});
+          if (!regPatch.ok) {
+            const dbError = (await regPatch.text()).slice(0,1200);
+            return json({ok:false,error:"Pembayaran tercatat tetapi konfirmasi pendaftaran gagal.",database_status:regPatch.status,database_error:dbError||"Tidak ada detail dari database."},502);
+          }
+          const confirmedRows = await regPatch.json();
+          if (!confirmedRows.length) return json({ok:false,error:"Pembayaran tercatat tetapi pendaftaran tidak ditemukan untuk dikonfirmasi.",database_status:404},404);
           return json({ok:true,paid:true,registration_id:tx.registration_id});
         } catch (error) {
           return json({ok:false,error:String(error?.message||"Webhook gagal diproses.")},500);
