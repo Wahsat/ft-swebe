@@ -164,6 +164,55 @@ export default {
         if (!rows[0] || !["owner","admin"].includes(rows[0].role)) return { error: json({ ok:false, error:"Akses khusus Owner dan Admin." }, 403) };
         return { supabaseUrl, secretKey, accessToken, user, staff: rows[0] };
       };
+      if (url.pathname === "/api/public/payment-status" && request.method === "GET") {
+        try {
+          const supabaseUrl=env.SUPABASE_URL, secretKey=env.SUPABASE_SECRET_KEY;
+          if(!supabaseUrl||!secretKey)return json({ok:false,error:"Server belum dikonfigurasi."},503);
+          const registrationId=url.searchParams.get("registrationId")||"";
+          const guestCode=url.searchParams.get("guestCode")||"";
+          if(!/^[0-9a-f-]{36}$/i.test(registrationId))return json({ok:false,error:"Kode pendaftaran tidak valid."},400);
+          const headers={apikey:secretKey,authorization:"Bearer "+secretKey,"content-type":"application/json"};
+          const authHeader=request.headers.get("authorization")||"";
+          let userId=null;
+          if(authHeader.startsWith("Bearer ")){
+            const userResponse=await fetch(new URL("/auth/v1/user",supabaseUrl),{headers:{apikey:secretKey,authorization:authHeader},signal:AbortSignal.timeout(8000)});
+            if(!userResponse.ok)return json({ok:false,error:"Sesi login tidak valid."},401);
+            userId=(await userResponse.json()).id;
+          }
+          const regUrl=new URL("/rest/v1/registrations",supabaseUrl);
+          regUrl.searchParams.set("select","id,user_id,guest_code_hash,status,session_id");
+          regUrl.searchParams.set("id","eq."+registrationId);regUrl.searchParams.set("limit","1");
+          const regResponse=await fetch(regUrl,{headers,signal:AbortSignal.timeout(8000)});
+          if(!regResponse.ok)return json({ok:false,error:"Gagal memeriksa pendaftaran."},502);
+          const registration=(await regResponse.json())[0];
+          if(!registration)return json({ok:false,error:"Pendaftaran tidak ditemukan."},404);
+          let authorized=false;
+          if(registration.user_id&&userId)authorized=registration.user_id===userId;
+          else if(!registration.user_id&&guestCode&&registration.guest_code_hash){
+            const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(guestCode.toUpperCase()));
+            const hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");
+            authorized=hash===registration.guest_code_hash;
+          }
+          if(!authorized)return json({ok:false,error:"Tidak memiliki akses untuk melihat status pendaftaran ini."},403);
+          const txUrl=new URL("/rest/v1/payment_transactions",supabaseUrl);
+          txUrl.searchParams.set("select","status,provider,provider_reference");
+          txUrl.searchParams.set("registration_id","eq."+registration.id);txUrl.searchParams.set("limit","1");
+          const txResponse=await fetch(txUrl,{headers,signal:AbortSignal.timeout(8000)});
+          if(!txResponse.ok)return json({ok:false,error:"Gagal memeriksa transaksi pembayaran."},502);
+          const transaction=(await txResponse.json())[0];
+          const paid=transaction?.provider==="swebe_pay"&&transaction.status==="paid"&&registration.status==="confirmed";
+          let whatsappGroupUrl=null;
+          if(paid){
+            const groupUrl=new URL("/rest/v1/session_private_details",supabaseUrl);
+            groupUrl.searchParams.set("select","whatsapp_group_url");
+            groupUrl.searchParams.set("session_id","eq."+registration.session_id);groupUrl.searchParams.set("limit","1");
+            const groupResponse=await fetch(groupUrl,{headers,signal:AbortSignal.timeout(8000)});
+            if(groupResponse.ok)whatsappGroupUrl=(await groupResponse.json())[0]?.whatsapp_group_url||null;
+          }
+          return json({ok:true,paid,status:paid?"paid":transaction?.status||"pending",whatsappGroupUrl});
+        }catch(error){return json({ok:false,error:String(error?.message||"Gagal memeriksa pembayaran.")},502);}
+      }
+
       if (url.pathname === "/api/public/register" && request.method === "POST") {
         try {
           const supabaseUrl=env.SUPABASE_URL, secretKey=env.SUPABASE_SECRET_KEY;
