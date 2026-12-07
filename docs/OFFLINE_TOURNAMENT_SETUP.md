@@ -1,34 +1,40 @@
 # FT SWEBE Offline Tournament
 
-This module is isolated from the existing FT 5K tables.
+Development branch: `feature/offline-tournament`
 
-## Current implementation branch
+## Database migrations
+Run in Supabase SQL Editor in this order:
+1. `supabase/migrations/202612070001_offline_tournament.sql`
+2. `supabase/migrations/202612070002_offline_public_checkout.sql`
 
-`feature/offline-tournament`
-
-## Database setup
-
-Before deploying this branch, open Supabase SQL Editor and run the complete migration:
-
-`supabase/migrations/202612070001_offline_tournament.sql`
-
-The migration creates:
-- `offline_events`: event details, custom fee, poster URL, date, location and status.
-- `offline_event_modes`: separate BR/CS quotas and WhatsApp invite links; CS can have owner-configured multi-slot limits, while BR is always single-slot.
-- `offline_registrations`: one row per reserved team slot, grouped by `order_id`.
-- `offline_payments`: one payment record per order, intended to support one QRIS invoice for a multi-slot CS order.
-
-RLS is enabled and direct access is revoked from `anon` and `authenticated`; the Cloudflare Worker accesses these tables server-side using the service-role key.
+The module uses isolated tables: `offline_events`, `offline_event_modes`, `offline_registrations`, and `offline_payments`. The second migration adds `create_offline_order`, which locks the mode row while reserving capacity, expires overdue pending orders, enforces BR single-slot and CS multi-slot limits, and creates one payment order for all requested slots. Only the service role may execute it. RLS is enabled and public clients have no direct table access.
 
 ## Implemented in this branch
+- Owner-only event management, custom per-slot price, poster URL, date, location, status, BR/CS modes, independent quotas and mode-specific WhatsApp links.
+- Public INFO OFFLINE BYL page with open events, remaining slots and registration forms.
+- CS multi-slot with one QRIS invoice for the combined slot price.
+- Guest access code and member-session authorization for payment status.
+- Signed SWEBE PAY webhook branch that confirms every offline slot without touching FT 5K registration/payment tables.
+- WhatsApp link is returned only after the corresponding mode order is paid.
+- Owner participant lists grouped by mode, payment history and CSV export.
 
-- Owner-only API endpoints for listing/creating/updating offline events.
-- Owner-only API endpoints for viewing registrations and offline payment records.
-- Owner dashboard UI for event creation, BR/CS selection, independent quotas, CS multi-slot limits, custom price, event date/location, poster URL, per-mode WhatsApp links, participant filtering and CSV export.
-- Separate offline tables; existing FT 5K tables are not modified by the migration.
+## Worker secrets required
+`SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `SWEBE_PAY_API_KEY`, and `SWEBE_PAY_WEBHOOK_SECRET`.
 
-## Not yet production-ready
+Keep the SWEBE PAY webhook destination at `https://swebe.site/api/webhooks/swebe-pay`.
 
-The public event listing/registration checkout and the payment webhook branch for `offline_payments` still need implementation and end-to-end testing. Do not merge or deploy this branch to production until those are complete and the migration has been applied.
+## Production validation gate
+The code and migrations are committed to this branch, but live end-to-end payment is not verified until migrations are applied, the branch is deployed to a preview Worker, and a real or gateway-supported test payment completes.
 
-The current poster field accepts an image URL. Supabase Storage upload integration is not included yet.
+Test before production merge:
+1. Apply both migrations.
+2. Create BR-only, CS-only and dual-mode events.
+3. Verify independent quotas and group links.
+4. Verify BR single-slot and CS per-team multi-slot limits.
+5. Verify concurrent orders cannot overbook capacity.
+6. Verify one CS multi-slot order creates one invoice for fee × slot count.
+7. Verify signed webhook marks payment paid and every slot confirmed; replay is idempotent.
+8. Verify unpaid orders cannot access WhatsApp; paid orders get only their mode's group link.
+9. Regression-test existing FT 5K registration, payment and webhook.
+
+Poster input currently accepts an image URL; Supabase Storage upload UI is not included.
