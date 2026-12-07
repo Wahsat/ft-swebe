@@ -32,3 +32,4 @@ Sebelum fitur dipakai di domain publik, pastikan:
 - Buka Dashboard Member dan pastikan riwayat FT 5K / Tour Offline milik akun tampil.
 - Dari Owner, uji pencarian, reset password, nonaktifkan, dan aktifkan akun uji.
 - Pastikan Guest tetap dapat mendaftar tanpa akun dan fitur pembayaran FT 5K serta Tour Offline tidak berubah.
+Preview deployment preparation.
