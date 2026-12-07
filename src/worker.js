@@ -209,7 +209,24 @@ export default {
           const er=await fetch(eurl,{headers:h});if(!er.ok)return json({ok:false,error:"Gagal memuat turnamen."},502);
           const events=await er.json(),ids=events.map(x=>x.id);let modes=[],regs=[];
           if(ids.length){const filter="in.("+ids.join(",")+")";const [mr,rr]=await Promise.all([fetch(new URL("/rest/v1/offline_event_modes?select=id,event_id,mode,max_slots,allow_multi_slot,max_slots_per_team&event_id="+encodeURIComponent(filter),base),{headers:h}),fetch(new URL("/rest/v1/offline_registrations?select=event_mode_id,status&event_id="+encodeURIComponent(filter),base),{headers:h})]);if(!mr.ok||!rr.ok)return json({ok:false,error:"Gagal memuat kuota."},502);modes=await mr.json();regs=await rr.json();}
-          return json({ok:true,events:events.map(e=>({...e,modes:modes.filter(m=>m.event_id===e.id).map(m=>{const used=regs.filter(r=>r.event_mode_id===m.id&&["pending","confirmed"].includes(r.status)).length;return {...m,registered_slots:used,remaining_slots:Math.max(0,m.max_slots-used)};}))}))});
+          return json({
+             ok: true,
+             events: events.map((e) => ({
+               ...e,
+               modes: modes
+                 .filter((m) => m.event_id === e.id)
+                 .map((m) => {
+                   const used = regs.filter(
+                     (r) => r.event_mode_id === m.id && ["pending", "confirmed"].includes(r.status)
+                   ).length;
+                   return {
+                     ...m,
+                     registered_slots: used,
+                     remaining_slots: Math.max(0, m.max_slots - used),
+                   };
+                 }),
+             })),
+           });
         }catch(e){return json({ok:false,error:String(e?.message||e)},502);}
       }
 
