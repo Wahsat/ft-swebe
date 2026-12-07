@@ -483,6 +483,7 @@ export default {
             if (!r.ok) { const detail = await r.text(); return json({ok:false,error:"Gagal membuat sesi harian (HTTP " + r.status + "): " + detail.slice(0,900),upstreamStatus:r.status},502); }
             return json({ok:true,created:await r.json()});
           }
+          if (url.pathname.startsWith("/api/owner/offline/") && ctx.staff.role !== "owner") return json({ok:false,error:"Fitur Tour Offline hanya dapat dikelola Owner."},403);
           if (url.pathname === "/api/owner/offline/events" && request.method === "GET") {
             const q=new URL("/rest/v1/offline_events",ctx.supabaseUrl);
             q.searchParams.set("select","*"); q.searchParams.set("order","created_at.desc"); q.searchParams.set("limit","100");
