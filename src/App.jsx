@@ -187,7 +187,7 @@ function OwnerDashboard({ role, displayName, email, onSignOut }) {
   const ownerApi = async (path, options = {}) => {
     const { data } = await supabase.auth.getSession();
     if (!data.session) throw new Error("Sesi login berakhir. Silakan masuk kembali.");
-    const response = await fetch(path, { ...options, headers: { "content-type":"application/json", authorization:"Bearer "+data.session.access_token, ...(options.headers||{}) }, cache:"no-store" });
+    const isFormData = typeof FormData !== "undefined" && options.body instanceof FormData; const response = await fetch(path, { ...options, headers: { ...(isFormData ? {} : {"content-type":"application/json"}), authorization:"Bearer "+data.session.access_token, ...(options.headers||{}) }, cache:"no-store" });
     const result = await response.json();
     if (!response.ok || !result.ok) { const detail = result.details ? " (HTTP " + (result.upstreamStatus || response.status) + "): " + result.details : result.upstreamStatus ? " (HTTP " + result.upstreamStatus + ")" : ""; throw new Error((result.error || "Permintaan gagal.") + detail); }
     return result;
