@@ -310,6 +310,51 @@ export default {
             const activity = auditRes.ok ? await auditRes.json() : [];
             return json({ ok:true, stats:{ participants, activeSessions, paidPayments, revenue:payments.reduce((sum,p)=>sum+Number(p.amount||0),0) }, activity });
           }
+          if (url.pathname === "/api/owner/participants" && request.method === "GET") {
+            const q = new URL("/rest/v1/registrations", ctx.supabaseUrl);
+            q.searchParams.set("select","id,registration_code,team_id,session_id,fee_amount,status,created_at");
+            q.searchParams.set("order","created_at.desc");
+            q.searchParams.set("limit","200");
+            const r = await fetch(q,{headers,signal:AbortSignal.timeout(10000)});
+            if(!r.ok){const detail=await r.text();return json({ok:false,error:"Gagal mengambil pendaftaran: "+detail.slice(0,500)},502);}
+            const registrations=await r.json();
+            const ids=[...new Set(registrations.map(x=>x.team_id).filter(Boolean))];
+            const sessionIds=[...new Set(registrations.map(x=>x.session_id).filter(Boolean))];
+            const fetchByIds=async(table,select,field,list)=>{
+              if(!list.length)return [];
+              const u=new URL("/rest/v1/"+table,ctx.supabaseUrl);
+              u.searchParams.set("select",select);u.searchParams.set(field,"in.("+list.join(",")+")");
+              const response=await fetch(u,{headers,signal:AbortSignal.timeout(10000)});
+              if(!response.ok)throw new Error("Gagal mengambil data "+table);
+              return response.json();
+            };
+            const [teams,sessions]=await Promise.all([
+              fetchByIds("teams","id,team_name,captain_name,whatsapp","id",ids),
+              fetchByIds("sessions","id,session_name,operational_date,starts_at","id",sessionIds)
+            ]);
+            const teamMap=Object.fromEntries(teams.map(x=>[x.id,x]));
+            const sessionMap=Object.fromEntries(sessions.map(x=>[x.id,x]));
+            return json({ok:true,participants:registrations.map(x=>({...x,team:teamMap[x.team_id]||null,session:sessionMap[x.session_id]||null}))});
+          }
+          if (url.pathname === "/api/owner/payments" && request.method === "GET") {
+            const q=new URL("/rest/v1/payment_transactions",ctx.supabaseUrl);
+            q.searchParams.set("select","id,registration_id,provider,provider_reference,amount,status,created_at,paid_at");
+            q.searchParams.set("order","created_at.desc");q.searchParams.set("limit","200");
+            const r=await fetch(q,{headers,signal:AbortSignal.timeout(10000)});
+            if(!r.ok){const detail=await r.text();return json({ok:false,error:"Gagal mengambil pembayaran: "+detail.slice(0,500)},502);}
+            const payments=await r.json();
+            const ids=[...new Set(payments.map(x=>x.registration_id).filter(Boolean))];
+            let registrations=[];
+            if(ids.length){
+              const u=new URL("/rest/v1/registrations",ctx.supabaseUrl);
+              u.searchParams.set("select","id,registration_code,team_id");u.searchParams.set("id","in.("+ids.join(",")+")");
+              const rr=await fetch(u,{headers,signal:AbortSignal.timeout(10000)});
+              if(!rr.ok)throw new Error("Gagal mengambil kode pendaftaran terkait pembayaran");
+              registrations=await rr.json();
+            }
+            const regMap=Object.fromEntries(registrations.map(x=>[x.id,x]));
+            return json({ok:true,payments:payments.map(x=>({...x,registration:regMap[x.registration_id]||null}))});
+          }
           if (url.pathname === "/api/owner/admins" && request.method === "GET") {
             if (ctx.staff.role !== "owner") return json({ok:false,error:"Hanya Owner yang dapat mengelola Admin."},403);
             const q = new URL("/rest/v1/staff_roles",ctx.supabaseUrl);
