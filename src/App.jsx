@@ -344,6 +344,8 @@ export default function App() {
         if (alive && response.ok && result.ok && ["owner", "admin"].includes(result.role)) {
           setStaffAccount({ role: result.role, displayName: result.displayName, email: session.user.email });
           setModal("dashboard");
+        } else if (alive && response.ok && result.ok && result.role === "member" && session.user.email_confirmed_at) {
+          setMemberAccount({ displayName: result.displayName || session.user.user_metadata?.full_name || session.user.email, email: session.user.email });
         }
       } catch { /* Keep the public page available if role verification is unavailable. */ }
     });
