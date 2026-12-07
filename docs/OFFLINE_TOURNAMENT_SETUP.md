@@ -10,7 +10,7 @@ Run in Supabase SQL Editor in this order:
 The module uses isolated tables: `offline_events`, `offline_event_modes`, `offline_registrations`, and `offline_payments`. The second migration adds `create_offline_order`, which locks the mode row while reserving capacity, expires overdue pending orders, enforces BR single-slot and CS multi-slot limits, and creates one payment order for all requested slots. Only the service role may execute it. RLS is enabled and public clients have no direct table access.
 
 ## Implemented in this branch
-- Owner-only event management, custom per-slot price, poster URL, date, location, status, BR/CS modes, independent quotas and mode-specific WhatsApp links.
+- Owner-only event management, custom per-slot price, direct poster upload to Supabase Storage (JPG/PNG/WEBP, max 5 MB), date, location, status, BR/CS modes, independent quotas and mode-specific WhatsApp links.
 - Public INFO OFFLINE BYL page with open events, remaining slots and registration forms.
 - CS multi-slot with one QRIS invoice for the combined slot price.
 - Guest access code and member-session authorization for payment status.
@@ -27,14 +27,15 @@ Keep the SWEBE PAY webhook destination at `https://swebe.site/api/webhooks/swebe
 The code and migrations are committed to this branch, but live end-to-end payment is not verified until migrations are applied, the branch is deployed to a preview Worker, and a real or gateway-supported test payment completes.
 
 Test before production merge:
-1. Apply both migrations.
+1. Apply migrations `202612070001`, `202612070002`, `202612070003`, then `202612070004_offline_poster_storage.sql` (the first three may already be applied).
 2. Create BR-only, CS-only and dual-mode events.
-3. Verify independent quotas and group links.
-4. Verify BR single-slot and CS per-team multi-slot limits.
-5. Verify concurrent orders cannot overbook capacity.
-6. Verify one CS multi-slot order creates one invoice for fee × slot count.
-7. Verify signed webhook marks payment paid and every slot confirmed; replay is idempotent.
-8. Verify unpaid orders cannot access WhatsApp; paid orders get only their mode's group link.
-9. Regression-test existing FT 5K registration, payment and webhook.
+3. Upload a poster and verify its preview and public URL.
+4. Verify independent quotas and group links.
+5. Verify BR single-slot and CS per-team multi-slot limits.
+6. Verify concurrent orders cannot overbook capacity.
+7. Verify one CS multi-slot order creates one invoice for fee × slot count.
+8. Verify signed webhook marks payment paid and every slot confirmed; replay is idempotent.
+9. Verify unpaid orders cannot access WhatsApp; paid orders get only their mode's group link.
+10. Regression-test existing FT 5K registration, payment and webhook.
 
-Poster input currently accepts an image URL; Supabase Storage upload UI is not included.
+Poster upload now uses the authenticated Owner API and the public `offline-posters` Supabase Storage bucket. Apply migration `202612070004_offline_poster_storage.sql` before testing upload.
