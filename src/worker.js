@@ -77,15 +77,14 @@ export default {
             const updated = await patch.json();
             if (!updated.length) return json({ok:false,error:"Status transaksi berubah; perlu pemeriksaan ulang."},409);
           }
-          const regUrl = new URL("/rest/v1/registrations",supabaseUrl);
-          regUrl.searchParams.set("id","eq."+tx.registration_id);
-          const regPatch = await fetch(regUrl,{method:"PATCH",headers:{...headers,Prefer:"return=representation"},body:JSON.stringify({status:"confirmed"}),signal:AbortSignal.timeout(10000)});
-          if (!regPatch.ok) {
-            const dbError = (await regPatch.text()).slice(0,1200);
-            return json({ok:false,error:"Pembayaran tercatat tetapi konfirmasi pendaftaran gagal.",database_status:regPatch.status,database_error:dbError||"Tidak ada detail dari database."},502);
+          const confirmUrl = new URL("/rest/v1/rpc/confirm_registration_paid",supabaseUrl);
+          const confirmResponse = await fetch(confirmUrl,{method:"POST",headers,body:JSON.stringify({p_registration_id:tx.registration_id}),signal:AbortSignal.timeout(10000)});
+          if (!confirmResponse.ok) {
+            const dbError = (await confirmResponse.text()).slice(0,1200);
+            return json({ok:false,error:"Pembayaran tercatat tetapi konfirmasi pendaftaran melalui fungsi database gagal.",database_status:confirmResponse.status,database_error:dbError||"Tidak ada detail dari database."},502);
           }
-          const confirmedRows = await regPatch.json();
-          if (!confirmedRows.length) return json({ok:false,error:"Pembayaran tercatat tetapi pendaftaran tidak ditemukan untuk dikonfirmasi.",database_status:404},404);
+          const confirmed = await confirmResponse.json();
+          if (confirmed !== true) return json({ok:false,error:"Pembayaran tercatat tetapi pendaftaran tidak ditemukan untuk dikonfirmasi.",database_status:404},404);
           return json({ok:true,paid:true,registration_id:tx.registration_id});
         } catch (error) {
           return json({ok:false,error:String(error?.message||"Webhook gagal diproses.")},500);
