@@ -25,10 +25,36 @@ function RegistrationModal({ session, onClose }) {
   const [captainName,setCaptainName]=useState("");
   const [whatsapp,setWhatsapp]=useState("");
   const [busy,setBusy]=useState(false);
+  const [checking,setChecking]=useState(false);
   const [message,setMessage]=useState("");
   const [result,setResult]=useState(null);
   const date=new Intl.DateTimeFormat("id-ID",{weekday:"long",day:"2-digit",month:"2-digit",year:"numeric",timeZone:"Asia/Jakarta"}).format(new Date(session.operational_date+"T12:00:00+07:00"));
   const time=new Date(session.starts_at).toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit",timeZone:"Asia/Jakarta"});
+  const checkPayment=async()=>{
+    if(!result?.invoice?.id||result.paid||checking)return;
+    setChecking(true);setMessage("");
+    try{
+      const params=new URLSearchParams({registrationId:result.id});
+      if(result.guestAccessCode)params.set("guestCode",result.guestAccessCode);
+      const response=await fetch("/api/public/payment-status?"+params.toString(),{headers:result.accessToken?{authorization:"Bearer "+result.accessToken}:{},cache:"no-store"});
+      const payload=await response.json();
+      if(!response.ok||!payload.ok)throw new Error(payload.error||"Belum dapat memeriksa status pembayaran.");
+      if(payload.paid)setResult(current=>({...current,paid:true,whatsappGroupUrl:payload.whatsappGroupUrl||null}));
+      else setMessage("Pembayaran belum terkonfirmasi. Sistem akan memeriksa kembali secara otomatis.");
+    }catch(e){setMessage(e.message||"Gagal memeriksa status pembayaran.");}
+    finally{setChecking(false);}
+  };
+  useEffect(()=>{
+    if(!result?.invoice?.id||result.paid)return;
+    const timer=setInterval(()=>{
+      const params=new URLSearchParams({registrationId:result.id});
+      if(result.guestAccessCode)params.set("guestCode",result.guestAccessCode);
+      fetch("/api/public/payment-status?"+params.toString(),{headers:result.accessToken?{authorization:"Bearer "+result.accessToken}:{},cache:"no-store"})
+        .then(r=>r.json()).then(p=>{if(p.ok&&p.paid)setResult(current=>({...current,paid:true,whatsappGroupUrl:p.whatsappGroupUrl||null}));})
+        .catch(()=>{});
+    },4000);
+    return ()=>clearInterval(timer);
+  },[result?.id,result?.invoice?.id,result?.paid,result?.accessToken,result?.guestAccessCode]);
   const submit=async(e)=>{
     e.preventDefault();setBusy(true);setMessage("");
     try{
@@ -36,13 +62,12 @@ function RegistrationModal({ session, onClose }) {
       const response=await fetch("/api/public/register",{method:"POST",headers:{"content-type":"application/json",...(data.session?{authorization:"Bearer "+data.session.access_token}:{})},body:JSON.stringify({sessionId:session.id,teamName,captainName,whatsapp})});
       const payload=await response.json();
       if(!response.ok||!payload.ok)throw new Error(payload.error||"Pendaftaran gagal.");
-      setResult({...payload.registration,invoice:payload.invoice||null,paymentMessage:payload.paymentMessage||null});
+      setResult({...payload.registration,invoice:payload.invoice||null,paymentMessage:payload.paymentMessage||null,accessToken:data.session?.access_token||null,paid:false});
     }catch(e){setMessage(e.message||"Pendaftaran gagal.");}
     finally{setBusy(false);}
   };
-  return <div className="modal-backdrop" onClick={onClose}><section className="modal registration-modal" onClick={e=>e.stopPropagation()}><button className="modal-close" onClick={onClose}>×</button>{result?<><div className="eyebrow">PENDAFTARAN TERCATAT</div><h2>Tim berhasil didaftarkan!</h2><p className="muted">Simpan kode pendaftaran ini. Pembayaran Rp5.000 masih menunggu instruksi dan konfirmasi.</p><div className="registration-result"><span>KODE PENDAFTARAN</span><b>{result.code}</b><small>{result.teamName} · {result.member?"MEMBER":"GUEST"}</small>{result.guestAccessCode&&<><span>KODE AKSES GUEST</span><b>{result.guestAccessCode}</b><small>Simpan kode ini. Kode hanya ditampilkan sekali.</small></>}</div>{result.invoice?<div className="registration-result" style={{marginTop:16,textAlign:"center"}}><span>INVOICE SWEBE PAY</span><b>{result.invoice.invoice}</b><small>Nominal: Rp{Number(result.invoice.amount).toLocaleString("id-ID")}</small><small>Kode unik: Rp{Number(result.invoice.uniqueCode).toLocaleString("id-ID")}</small><b>Total: Rp{Number(result.invoice.totalAmount).toLocaleString("id-ID")}</b><div style={{display:"flex",justifyContent:"center",padding:16,background:"#fff",borderRadius:12,margin:"12px auto",width:"fit-content"}}><QRCodeSVG value={result.invoice.qrisPayload} size={224} level="L" includeMargin /></div><small>Status: PENDING</small><small>Batas pembayaran: {new Date(result.invoice.expiresAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})} WIB</small><small style={{color:"#f4c76b"}}>QR checkout tahap pengujian. Jangan anggap pembayaran berhasil sebelum sistem menerima konfirmasi tepercaya.</small></div>:<p className="form-note" role="alert">{result.paymentMessage||"Invoice QRIS belum dapat dibuat."}</p>}<button className="btn btn-primary btn-wide" onClick={onClose}>Selesai</button></>:<><div className="eyebrow">FORM PENDAFTARAN · FT 5K</div><h2>Daftarkan <span>tim kamu.</span></h2><div className="registration-session"><b>{session.session_name}</b><small>{date} · {time} WIB · Rp5.000 / tim</small><small>{session.reserved_teams||0}/{session.max_teams||12} slot terisi</small></div><form onSubmit={submit}><label>Nama Tim<input value={teamName} onChange={e=>setTeamName(e.target.value)} maxLength={60} required placeholder="Masukkan nama tim"/></label><label>Nama Kapten<input value={captainName} onChange={e=>setCaptainName(e.target.value)} maxLength={60} required placeholder="Nama kapten tim"/></label><label>Nomor WhatsApp<input value={whatsapp} onChange={e=>setWhatsapp(e.target.value)} maxLength={20} required inputMode="tel" placeholder="08xxxxxxxxxx"/></label><p className="registration-account-note">{/* Member status is detected from the current login session. */}Status akun akan terdeteksi otomatis: Member jika login, Guest jika belum login.</p>{message&&<p className="form-note" role="alert">{message}</p>}<button className="btn btn-primary btn-wide" disabled={busy}>{busy?"Memproses...":"Kirim Pendaftaran · Rp5.000"}</button></form></>}</section></div>;
+  return <div className="modal-backdrop" onClick={onClose}><section className="modal registration-modal" onClick={e=>e.stopPropagation()}><button className="modal-close" onClick={onClose}>×</button>{result?<><div className="eyebrow">PENDAFTARAN TERCATAT</div><h2>{result.paid?"Pembayaran berhasil!":"Tim berhasil didaftarkan!"}</h2><p className="muted">{result.paid?"Pembayaran sudah terkonfirmasi. Simpan kode pendaftaran kamu.":"Selesaikan pembayaran, lalu tunggu sistem mengonfirmasinya secara otomatis."}</p><div className="registration-result"><span>KODE PENDAFTARAN</span><b>{result.code}</b><small>{result.teamName} · {result.member?"MEMBER":"GUEST"}</small>{result.guestAccessCode&&<><span>KODE AKSES GUEST</span><b>{result.guestAccessCode}</b><small>Simpan kode ini. Kode hanya ditampilkan sekali.</small></>}</div>{result.invoice?<div className="registration-result" style={{marginTop:16,textAlign:"center"}}><span>INVOICE SWEBE PAY</span><b>{result.invoice.invoice}</b><small>Nominal: Rp{Number(result.invoice.amount).toLocaleString("id-ID")}</small><small>Kode unik: Rp{Number(result.invoice.uniqueCode).toLocaleString("id-ID")}</small><b>Total: Rp{Number(result.invoice.totalAmount).toLocaleString("id-ID")}</b>{!result.paid&&<div style={{display:"flex",justifyContent:"center",padding:16,background:"#fff",borderRadius:12,margin:"12px auto",width:"fit-content"}}><QRCodeSVG value={result.invoice.qrisPayload} size={224} level="L" includeMargin /></div>}<div style={{margin:"12px 0",padding:12,borderRadius:10,background:result.paid?"rgba(39,217,155,.12)":"rgba(244,199,107,.10)",color:result.paid?"#27d99b":"#f4c76b",fontWeight:800}}>{result.paid?"✓ PEMBAYARAN BERHASIL":"◷ MENUNGGU KONFIRMASI PEMBAYARAN"}</div>{!result.paid&&<><small>Setelah membayar, tekan tombol di bawah. Halaman juga akan memeriksa otomatis setiap 4 detik.</small><button className="btn btn-primary btn-wide" style={{marginTop:12}} disabled={checking} onClick={checkPayment}>{checking?"Memeriksa...":"Sudah Bayar, Cek Status"}</button></>}{result.paid&&result.whatsappGroupUrl?<a className="btn btn-primary btn-wide" style={{display:"block",marginTop:14,textAlign:"center",textDecoration:"none"}} href={result.whatsappGroupUrl} target="_blank" rel="noopener noreferrer">Masuk Grup WhatsApp</a>:result.paid?<small>PEMBAYARAN BERHASIL. Link grup untuk sesi ini belum tersedia; hubungi Admin.</small>:null}<small>Batas pembayaran: {new Date(result.invoice.expiresAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})} WIB</small></div>:<p className="form-note" role="alert">{result.paymentMessage||"Invoice QRIS belum dapat dibuat."}</p>}{message&&<p className="form-note" role="status">{message}</p>}<button className="btn btn-outline btn-wide" style={{marginTop:12}} onClick={onClose}>{result.paid?"Tutup":"Selesai Nanti"}</button></>:<><div className="eyebrow">FORM PENDAFTARAN · FT 5K</div><h2>Daftarkan <span>tim kamu.</span></h2><div className="registration-session"><b>{session.session_name}</b><small>{date} · {time} WIB · Rp5.000 / tim</small><small>{session.reserved_teams||0}/{session.max_teams||12} slot terisi</small></div><form onSubmit={submit}><label>Nama Tim<input value={teamName} onChange={e=>setTeamName(e.target.value)} maxLength={60} required placeholder="Masukkan nama tim"/></label><label>Nama Kapten<input value={captainName} onChange={e=>setCaptainName(e.target.value)} maxLength={60} required placeholder="Nama kapten tim"/></label><label>Nomor WhatsApp<input value={whatsapp} onChange={e=>setWhatsapp(e.target.value)} maxLength={20} required inputMode="tel" placeholder="08xxxxxxxxxx"/></label><p className="registration-account-note">Status akun akan terdeteksi otomatis: Member jika login, Guest jika belum login.</p>{message&&<p className="form-note" role="alert">{message}</p>}<button className="btn btn-primary btn-wide" disabled={busy}>{busy?"Memproses...":"Kirim Pendaftaran · Rp5.000"}</button></form></>}</section></div>;
 }
-
 function Brand() {
   return <div className="brand"><span className="brand-mark">S</span><span><b>SWEBE PORTAL</b></span></div>;
 }
