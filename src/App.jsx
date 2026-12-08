@@ -167,29 +167,75 @@ function AdminChatWidget() {
   </div>;
 }
 
+const DEFAULT_PORTAL_CONFIG = {
+  brandName:"SWEBE PORTAL", announcementEnabled:false, announcementTitle:"PENGUMUMAN", announcementText:"",
+  showOffline:true, showScrim:true, showCommunity:true, showShop:true, showAbout:true, showFT5K:false,
+  communityBoyolaliUrl:"", scrimGroupUrl:"", channelUrl:"", adminChatUrl:"",
+  seoTitle:"SWEBE PORTAL | Free Fire Community", seoDescription:"Portal informasi turnamen dan komunitas Free Fire.",
+  footerText:"© SWEBE PORTAL · Powered by KFF Boyolali.", maintenanceEnabled:false, maintenanceMessage:"Website sedang dalam pemeliharaan. Silakan kembali beberapa saat lagi."
+};
+
 function OwnerWebsiteSettings({ownerApi}) {
   const [layout,setLayout]=useState({desktop:3,mobile:3});
-  const [busy,setBusy]=useState(false),[message,setMessage]=useState(""),[schemaReady,setSchemaReady]=useState(false);
-  useEffect(()=>{ownerApi("/api/owner/website-settings").then(r=>{setLayout(r.layout||{desktop:3,mobile:3});setSchemaReady(r.settingsSchemaReady!==false);if(r.settingsSchemaReady===false)setMessage("Migrasi database belum tersedia. Jalankan SQL migrasi terlebih dahulu.");}).catch(e=>setMessage(e.message));},[]);
-  const save=async()=>{setBusy(true);setMessage("");try{const r=await ownerApi("/api/owner/website-settings",{method:"PUT",body:JSON.stringify(layout)});setLayout(r.layout);setMessage("Pengaturan tampilan berhasil disimpan.");}catch(e){setMessage(e.message);}finally{setBusy(false);}};
-  const selectStyle={padding:12,borderRadius:8,border:"1px solid #30445b",background:"#0d1724",color:"#edf4fb",minWidth:150};
+  const [config,setConfig]=useState(DEFAULT_PORTAL_CONFIG);
+  const [busy,setBusy]=useState(false),[configBusy,setConfigBusy]=useState(false),[message,setMessage]=useState(""),[schemaReady,setSchemaReady]=useState(false);
+  useEffect(()=>{ownerApi("/api/owner/website-settings").then(r=>{setLayout(r.layout||{desktop:3,mobile:3});setConfig({...DEFAULT_PORTAL_CONFIG,...(r.config||{})});setSchemaReady(r.settingsSchemaReady!==false);if(r.settingsSchemaReady===false)setMessage("Migrasi database belum tersedia.");}).catch(e=>setMessage(e.message));},[]);
+  const saveLayout=async()=>{setBusy(true);setMessage("");try{const r=await ownerApi("/api/owner/website-settings",{method:"PUT",body:JSON.stringify({desktop:layout.desktop,mobile:layout.mobile})});setLayout(r.layout);setMessage("Pengaturan kolom berhasil disimpan.");}catch(e){setMessage(e.message);}finally{setBusy(false);}};
+  const saveConfig=async()=>{setConfigBusy(true);setMessage("");try{const r=await ownerApi("/api/owner/website-settings/config",{method:"PUT",body:JSON.stringify(config)});setConfig({...DEFAULT_PORTAL_CONFIG,...r.config});setMessage("Pengaturan website berhasil disimpan.");}catch(e){setMessage(e.message);}finally{setConfigBusy(false);}};
+  const selectStyle={padding:12,borderRadius:8,border:"1px solid #30445b",background:"#0d1724",color:"#edf4fb",minWidth:150,width:"100%"};
+  const inputStyle={...selectStyle,boxSizing:"border-box"};
+  const fieldStyle={display:"grid",gap:7,color:"#c6d3df",fontSize:11,fontWeight:800};
+  const toggle=(key,label,description)=><label style={{display:"flex",alignItems:"flex-start",gap:10,padding:"10px 0",color:"#c6d3df",fontSize:12,borderBottom:"1px solid #26384c"}}><input type="checkbox" checked={!!config[key]} onChange={e=>setConfig(v=>({...v,[key]:e.target.checked}))}/><span><b>{label}</b>{description&&<small style={{display:"block",color:"#8498ad",fontWeight:400,marginTop:3}}>{description}</small>}</span></label>;
+  const field=(key,label,placeholder="",multiline=false)=><label style={fieldStyle}>{label}{multiline?<textarea rows={3} style={inputStyle} value={config[key]||""} placeholder={placeholder} onChange={e=>setConfig(v=>({...v,[key]:e.target.value}))}/>:<input style={inputStyle} value={config[key]||""} placeholder={placeholder} onChange={e=>setConfig(v=>({...v,[key]:e.target.value}))}/>}</label>;
   return <section className="owner-panel owner-module-placeholder">
-    <div className="owner-panel-heading"><div><h3>Pengaturan Website</h3><p>Kontrol tampilan publik SWEBE PORTAL. Hanya Owner yang dapat mengubahnya.</p></div><span className="owner-data-tag">OWNER ONLY</span></div>
+    <div className="owner-panel-heading"><div><h3>Pengaturan Website</h3><p>Kontrol tampilan dan informasi publik SWEBE PORTAL. Hanya Owner yang dapat mengubahnya.</p></div><span className="owner-data-tag">OWNER ONLY</span></div>
     <div style={{padding:18,display:"grid",gap:18}}>
       <div style={{border:"1px solid #293b50",borderRadius:12,padding:16,background:"#0d1724"}}>
         <b style={{color:"#edf3f8"}}>Tampilan kartu Info Tour Offline BYL</b>
-        <p style={{color:"#8ea1b5",fontSize:11,lineHeight:1.7}}>Atur jumlah kartu dalam satu baris secara terpisah untuk desktop dan HP. Pilihan HP juga mendukung 3 kartu sejajar jika ada 3 turnamen.</p>
+        <p style={{color:"#8ea1b5",fontSize:11,lineHeight:1.7}}>Atur jumlah kartu per baris secara terpisah untuk desktop dan HP.</p>
         <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:14,marginTop:14}}>
-          <label style={{display:"grid",gap:8,color:"#c6d3df",fontSize:11,fontWeight:800}}>KOLOM DESKTOP<select style={selectStyle} value={layout.desktop} onChange={e=>setLayout(v=>({...v,desktop:e.target.value==="auto"?"auto":Number(e.target.value)}))}><option value="auto">Otomatis</option><option value="3">3 kolom</option><option value="4">4 kolom</option><option value="6">6 kolom</option></select></label>
-          <label style={{display:"grid",gap:8,color:"#c6d3df",fontSize:11,fontWeight:800}}>KOLOM HP<select style={selectStyle} value={layout.mobile} onChange={e=>setLayout(v=>({...v,mobile:e.target.value==="auto"?"auto":Number(e.target.value)}))}><option value="auto">Otomatis</option>{[1,2,3,4,5,6].map(n=><option key={n} value={n}>{n} kolom</option>)}</select></label>
+          <label style={fieldStyle}>KOLOM DESKTOP<select style={selectStyle} value={layout.desktop} onChange={e=>setLayout(v=>({...v,desktop:e.target.value==="auto"?"auto":Number(e.target.value)}))}><option value="auto">Otomatis</option><option value="3">3 kolom</option><option value="4">4 kolom</option><option value="6">6 kolom</option></select></label>
+          <label style={fieldStyle}>KOLOM HP<select style={selectStyle} value={layout.mobile} onChange={e=>setLayout(v=>({...v,mobile:e.target.value==="auto"?"auto":Number(e.target.value)}))}><option value="auto">Otomatis</option>{[1,2,3,4,5,6].map(n=><option key={n} value={n}>{n} kolom</option>)}</select></label>
         </div>
-        <button type="button" className="admin-submit" style={{marginTop:16}} disabled={busy||!schemaReady} onClick={save}>{busy?"MENYIMPAN...":"SIMPAN PENGATURAN TAMPILAN"}</button>
+        <button type="button" className="admin-submit" style={{marginTop:16}} disabled={busy||!schemaReady} onClick={saveLayout}>{busy?"MENYIMPAN...":"SIMPAN GRID"}</button>
       </div>
+      <div style={{border:"1px solid #293b50",borderRadius:12,padding:16,background:"#0d1724",display:"grid",gap:14}}>
+        <b style={{color:"#edf3f8"}}>Branding & SEO</b>
+        {field("brandName","NAMA BRAND","SWEBE PORTAL")}
+        {field("seoTitle","JUDUL SEO")}
+        {field("seoDescription","DESKRIPSI SEO","Deskripsi website",true)}
+      </div>
+      <div style={{border:"1px solid #293b50",borderRadius:12,padding:16,background:"#0d1724",display:"grid",gap:12}}>
+        <b style={{color:"#edf3f8"}}>Beranda & modul</b>
+        {toggle("showOffline","Tampilkan Info Tour Offline BYL")}
+        {toggle("showScrim","Tampilkan Scrim Arena")}
+        {toggle("showCommunity","Tampilkan Kabar Komunitas")}
+        {toggle("showShop","Aktifkan SWEBE Shop")}
+        {toggle("showAbout","Tampilkan Tentang SWEBE")}
+        {toggle("showFT5K","Tampilkan modul FT 5K","Nonaktif secara default; tidak menghapus data atau sesi FT 5K.")}
+      </div>
+      <div style={{border:"1px solid #293b50",borderRadius:12,padding:16,background:"#0d1724",display:"grid",gap:14}}>
+        <b style={{color:"#edf3f8"}}>Pengumuman beranda</b>
+        {toggle("announcementEnabled","Tampilkan banner pengumuman")}
+        {field("announcementTitle","JUDUL PENGUMUMAN")}
+        {field("announcementText","ISI PENGUMUMAN","Tulis informasi untuk pengunjung...",true)}
+      </div>
+      <div style={{border:"1px solid #293b50",borderRadius:12,padding:16,background:"#0d1724",display:"grid",gap:14}}>
+        <b style={{color:"#edf3f8"}}>Tautan komunitas & WhatsApp</b>
+        {field("communityBoyolaliUrl","GRUP FREE FIRE BOYOLALI","https://chat.whatsapp.com/...")}
+        {field("scrimGroupUrl","GRUP SCRIM BY SWEBE","https://chat.whatsapp.com/...")}
+        {field("channelUrl","SALURAN WHATSAPP","https://whatsapp.com/channel/...")}
+        {field("adminChatUrl","CHAT ADMIN","https://wa.me/62...")}
+      </div>
+      <div style={{border:"1px solid #293b50",borderRadius:12,padding:16,background:"#0d1724",display:"grid",gap:14}}>
+        <b style={{color:"#edf3f8"}}>Footer & pemeliharaan</b>
+        {field("footerText","TEKS FOOTER")}
+        {toggle("maintenanceEnabled","Aktifkan mode maintenance","Pengunjung melihat pesan maintenance. Panel pengelola tetap dapat diakses.")}
+        {field("maintenanceMessage","PESAN MAINTENANCE","Website sedang diperbarui...",true)}
+      </div>
+      <button type="button" className="admin-submit" disabled={configBusy||!schemaReady} onClick={saveConfig}>{configBusy?"MENYIMPAN...":"SIMPAN SEMUA PENGATURAN WEBSITE"}</button>
       {message&&<p className="form-note" role="status">{message}</p>}
-      <div style={{border:"1px solid #293b50",borderRadius:12,padding:16,background:"#0d1724"}}>
-        <b style={{color:"#edf3f8"}}>Pengelolaan event</b>
-        <p style={{color:"#8ea1b5",fontSize:11,lineHeight:1.7,marginBottom:0}}>Buka menu Tour Offline untuk menyembunyikan event dari beranda, menampilkannya kembali, atau mengarsipkannya. Arsip dan penyembunyian tidak menghapus data pendaftar maupun pembayaran.</p>
-      </div>
+      <p style={{color:"#8295a9",fontSize:11,lineHeight:1.7}}>Pengaturan ini hanya dapat diubah Owner. Menyembunyikan modul tidak menghapus data turnamen, peserta, atau pembayaran.</p>
     </div>
   </section>;
 }
