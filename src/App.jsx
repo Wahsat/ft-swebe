@@ -149,7 +149,7 @@ function LoginModal({ onClose, onAuthenticated }) {
   </section></div>;
 }
 
-function AdminChatWidget() {
+function AdminChatWidget({url}) {
   const [isOpen, setIsOpen] = useState(false);
   return <div style={{ position: "fixed", right: 12, bottom: "calc(76px + env(safe-area-inset-bottom))", zIndex: 1000, maxWidth: "calc(100vw - 24px)", fontFamily: "inherit" }}>
     {isOpen && <section role="dialog" aria-label="Chat Admin" style={{ width: "min(320px, calc(100vw - 24px))", maxWidth: "100%", marginBottom: 12, overflow: "hidden", border: "1px solid #29443f", borderRadius: 16, background: "#101b25", boxShadow: "0 18px 55px rgba(0,0,0,.48)", color: "#f4f7fb" }}>
@@ -159,9 +159,9 @@ function AdminChatWidget() {
       </div>
       <div style={{ padding: 16 }}>
         <div style={{ padding: 12, borderRadius: "4px 14px 14px 14px", background: "#1a2935", color: "#dce6ef", fontSize: 13, lineHeight: 1.6 }}>Halo! Ada yang bisa kami bantu seputar informasi komunitas, jadwal, dan pendaftaran event offline KFF Boyolali?</div>
-        <p style={{ margin: "12px 0 0", color: "#9fb0c0", fontSize: 12, lineHeight: 1.5 }}>Chat WhatsApp Admin SWEBE PORTAL akan segera tersedia di sini.</p>
+        <p style={{ margin: "12px 0 0", color: "#9fb0c0", fontSize: 12, lineHeight: 1.5 }}>{url ? "Tim admin siap membantu melalui WhatsApp. Tekan tombol di bawah untuk memulai percakapan." : "WhatsApp Admin belum diatur. Silakan hubungi admin melalui kanal komunitas yang tersedia."}</p>
       </div>
-      <div style={{ padding: "0 16px 16px" }}><button type="button" disabled style={{ width: "100%", padding: "11px 14px", border: 0, borderRadius: 10, background: "#1d5547", color: "#a8c9be", fontWeight: 800, cursor: "not-allowed", opacity: .8 }}>WhatsApp segera hadir</button></div>
+      <div style={{ padding: "0 16px 16px" }}>{url ? <a href={url} target="_blank" rel="noopener noreferrer" onClick={()=>setIsOpen(false)} style={{display:"block",width:"100%",boxSizing:"border-box",textAlign:"center",padding:"12px 14px",borderRadius:10,background:"#28d99d",color:"#071711",fontWeight:900,textDecoration:"none"}}>CHAT VIA WHATSAPP ↗</a> : <button type="button" disabled style={{ width: "100%", padding: "11px 14px", border: 0, borderRadius: 10, background: "#1d5547", color: "#a8c9be", fontWeight: 800, cursor: "not-allowed", opacity: .8 }}>WhatsApp belum diatur</button>}</div>
     </section>}
     <button type="button" onClick={() => setIsOpen(v => !v)} aria-expanded={isOpen} style={{ display: "flex", alignItems: "center", gap: 9, marginLeft: "auto", padding: "11px 14px", border: "1px solid #43e2ad", borderRadius: 999, background: "#28d99d", color: "#071711", boxShadow: "0 8px 28px rgba(0,0,0,.38)", fontWeight: 900, fontSize: 12, letterSpacing: ".04em", maxWidth: "100%", whiteSpace: "nowrap", cursor: "pointer" }}><span style={{ fontSize: 17 }}>☏</span> CHAT ADMIN</button>
   </div>;
@@ -469,7 +469,7 @@ export default function App() {
       {portalConfig.showOffline && <OfflinePublicEvents />}
       {portalConfig.showShop && activePanel === "shop" && <section className="portal-extra section" id="shop"><div className="container portal-extra-card"><div><div className="eyebrow">MERCHANDISE & KEBUTUHAN GAMING</div><h2>SWEBE <span>SHOP</span></h2><p className="muted">Katalog produk dan merchandise SWEBE akan ditampilkan di sini.</p></div><span className="portal-extra-tag">SEGERA HADIR</span></div></section>}
       {portalConfig.showAbout && <section className="benefits section" id="tentang"><div className="container benefit-grid"><div><div className="eyebrow">TENTANG SWEBE</div><h2>One Portal.<br/><span>One Community.</span></h2><p className="muted">SWEBE adalah portal informasi dan ruang terhubung bagi pemain, tim, serta komunitas Free Fire. Temukan turnamen offline, aktivitas komunitas, dan ruang latihan scrim dalam satu tempat.</p></div><div className="benefit-card"><b>01 / INFORMASI</b><h3>Info Terpusat</h3><p>Informasi kegiatan dan turnamen komunitas dapat ditemukan melalui satu portal.</p></div><div className="benefit-card"><b>02 / KOMPETISI</b><h3>Turnamen Offline</h3><p>Lihat poster, ketentuan, kuota, dan lakukan pendaftaran event secara online.</p></div><div className="benefit-card"><b>03 / KOMUNITAS</b><h3>Connect · Share · Grow</h3><p>Terhubung dengan komunitas, berbagi aktivitas, dan berkembang bersama.</p></div></div></section>}
-      {portalConfig.showCommunity && activePanel === "komunitas" && <section className="community section" id="komunitas"><div className="container community-box"><div><div className="eyebrow">GABUNG KOMUNITAS</div><h2>Join <span>Group WA.</span></h2><p className="muted">Ikuti informasi turnamen dan komunitas Free Fire Boyolali.</p></div><div className="community-links">{portalConfig.communityBoyolaliUrl?<a href={portalConfig.communityBoyolaliUrl} target="_blank" rel="noreferrer">Grup Free Fire Boyolali</a>:<span>Grup Free Fire Boyolali</span>}{portalConfig.scrimGroupUrl?<a href={portalConfig.scrimGroupUrl} target="_blank" rel="noreferrer">Grup Scrim by SWEBE</a>:<span>Grup Scrim by SWEBE</span>}{portalConfig.channelUrl?<a href={portalConfig.channelUrl} target="_blank" rel="noreferrer">Saluran WA KFF BYL</a>:<span>Saluran WA KFF BYL</span>}</div></div></section>}
+      {portalConfig.showCommunity && activePanel === "komunitas" && <section className="community section" id="komunitas"><div className="container community-box"><div><div className="eyebrow">GABUNG KOMUNITAS</div><h2>Join <span>Group WA.</span></h2><p className="muted">Ikuti informasi turnamen dan komunitas Free Fire Boyolali.</p></div><div className="community-links">{[["Grup Free Fire Boyolali",portalConfig.communityBoyolaliUrl],["Grup Scrim by SWEBE",portalConfig.scrimGroupUrl],["Saluran WA KFF BYL",portalConfig.channelUrl]].map(([label,url])=>url?<a key={label} href={url} target="_blank" rel="noopener noreferrer" className="community-link-button"><span>{label}</span><b>GABUNG ↗</b></a>:<div key={label} className="community-link-button is-disabled"><span>{label}</span><b>SEGERA HADIR</b></div>)}</div></div></section>}
       </>}
     </main>
     <footer><div className="container footer-row"><Brand /><span>{portalConfig.footerText}</span><button className="footer-admin" onClick={() => setModal("dashboard")}>Panel Pengelola</button></div></footer>
@@ -477,6 +477,6 @@ export default function App() {
     {modal === "login" && <LoginModal onClose={() => setModal("")} onAuthenticated={(account) => { if(account.role === "member"){setMemberAccount(account);setModal("");}else{setStaffAccount(account);setModal("dashboard");} }} />}
     {modal === "member" && <MemberDashboard onClose={() => setModal("")} onSignOut={async () => { await supabase.auth.signOut(); setMemberAccount(null); setModal(""); }} />}
     {recoveryMode && <div className="modal-backdrop"><section className="modal"><div className="eyebrow">PEMULIHAN AKUN</div><h2>Buat password baru</h2><p className="muted">Masukkan password baru untuk akun SWEBE.</p><form onSubmit={saveNewPassword}><label>Password baru<input type="password" minLength={8} value={newPassword} onChange={e => setNewPassword(e.target.value)} required /></label><button className="btn btn-primary btn-wide">Simpan password baru</button></form>{recoveryMessage && <p className="form-note">{recoveryMessage}</p>}</section></div> }
-    <AdminChatWidget />
+    <AdminChatWidget url={portalConfig.adminChatUrl} />
   </div>;
 }
