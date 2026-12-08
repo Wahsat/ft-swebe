@@ -202,6 +202,15 @@ export default {
         if (!rows[0] || !["owner","admin"].includes(rows[0].role)) return { error: json({ ok:false, error:"Akses khusus Owner dan Admin." }, 403) };
         return { supabaseUrl, secretKey, accessToken, user, staff: rows[0] };
       };
+      if (url.pathname === "/api/public/portal-settings" && request.method === "GET") {
+        try {
+          const base=env.SUPABASE_URL,key=env.SUPABASE_SECRET_KEY;if(!base||!key)return json({ok:false,error:"Server belum dikonfigurasi."},503);
+          const h={apikey:key,authorization:"Bearer "+key,"content-type":"application/json"};
+          const u=new URL("/rest/v1/portal_settings",base);u.searchParams.set("select","value");u.searchParams.set("key","eq.portal_config");
+          const r=await fetch(u,{headers:h,signal:AbortSignal.timeout(8000)});if(!r.ok)return json({ok:false,error:"Gagal memuat konfigurasi portal."},502);
+          const rows=await r.json();return json({ok:true,config:rows[0]?.value||{}});
+        } catch(e){return json({ok:false,error:"Konfigurasi portal tidak tersedia."},502);}
+      }
       if (url.pathname === "/api/public/offline/events" && request.method === "GET") {
         try {
           const base=env.SUPABASE_URL,key=env.SUPABASE_SECRET_KEY;if(!base||!key)return json({ok:false,error:"Server belum dikonfigurasi."},503);
@@ -605,6 +614,18 @@ export default {
             if (!r.ok) { const detail = await r.text(); return json({ok:false,error:"Gagal membuat sesi harian (HTTP " + r.status + "): " + detail.slice(0,900),upstreamStatus:r.status},502); }
             return json({ok:true,created:await r.json()});
           }
+          if (url.pathname === "/api/owner/website-settings/config" && request.method === "PUT") {
+            if(ctx.staff.role!=="owner")return json({ok:false,error:"Pengaturan website hanya untuk Owner."},403);
+            const body=await request.json();
+            const allowed=["brandName","announcementEnabled","announcementTitle","announcementText","showOffline","showScrim","showCommunity","showShop","showAbout","showFT5K","communityBoyolaliUrl","scrimGroupUrl","channelUrl","adminChatUrl","seoTitle","seoDescription","footerText","maintenanceEnabled","maintenanceMessage"];
+            const config={};
+            for(const key of allowed){const value=body[key];if(typeof value==="boolean")config[key]=value;else if(typeof value==="string"){if(value.length>2000)return json({ok:false,error:"Teks pengaturan terlalu panjang: "+key},400);config[key]=value.trim();}else return json({ok:false,error:"Nilai pengaturan tidak valid: "+key},400);}
+            for(const key of ["communityBoyolaliUrl","scrimGroupUrl","channelUrl","adminChatUrl"]){if(config[key]&&!/^https:\/\//i.test(config[key]))return json({ok:false,error:"Tautan harus menggunakan HTTPS: "+key},400);}
+            const table=new URL("/rest/v1/portal_settings",ctx.supabaseUrl);table.searchParams.set("on_conflict","key");
+            const r=await fetch(table,{method:"POST",headers:{...headers,Prefer:"resolution=merge-duplicates,return=representation"},body:JSON.stringify({key:"portal_config",value:config,updated_at:new Date().toISOString()}),signal:AbortSignal.timeout(8000)});
+            if(!r.ok)return json({ok:false,error:"Gagal menyimpan konfigurasi website: "+(await r.text()).slice(0,300)},502);
+            return json({ok:true,config});
+          }
           if (url.pathname === "/api/owner/website-settings" && (request.method === "GET" || request.method === "PUT")) {
             if(ctx.staff.role!=="owner")return json({ok:false,error:"Pengaturan website hanya untuk Owner."},403);
             const table=new URL("/rest/v1/portal_settings",ctx.supabaseUrl);
@@ -612,7 +633,10 @@ export default {
               table.searchParams.set("select","key,value,updated_at");table.searchParams.set("key","eq.offline_event_layout");
               const r=await fetch(table,{headers,signal:AbortSignal.timeout(8000)});
               if(!r.ok){const d=await r.text();if(/portal_settings|does not exist/i.test(d))return json({ok:true,settingsSchemaReady:false,layout:{desktop:3,mobile:3}});return json({ok:false,error:"Gagal memuat pengaturan website: "+d.slice(0,250)},502);}
-              const rows=await r.json();return json({ok:true,settingsSchemaReady:true,layout:rows[0]?.value||{desktop:3,mobile:3}});
+              const rows=await r.json();
+              const cr=await fetch(new URL("/rest/v1/portal_settings?select=value&key=eq.portal_config",ctx.supabaseUrl),{headers,signal:AbortSignal.timeout(8000)});
+              if(!cr.ok)return json({ok:false,error:"Gagal memuat konfigurasi website."},502);
+              const configs=await cr.json();return json({ok:true,settingsSchemaReady:true,layout:rows[0]?.value||{desktop:3,mobile:3},config:configs[0]?.value||{}});
             }
             const body=await request.json(),desktop=body.desktop==="auto"?"auto":Number(body.desktop),mobile=body.mobile==="auto"?"auto":Number(body.mobile);
             if(!["auto",3,4,6].includes(desktop)||!["auto",1,2,3,4,5,6].includes(mobile))return json({ok:false,error:"Pilihan kolom desktop atau HP tidak valid."},400);
