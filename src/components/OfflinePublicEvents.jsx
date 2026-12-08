@@ -26,17 +26,40 @@ export default function OfflinePublicEvents(){
   <div className="section-heading"><div><div className="eyebrow">EVENT KOMUNITAS · KFF BOYOLALI</div><h2>INFO OFFLINE <span>BYL</span></h2><p className="muted">Pilih turnamen, mode pertandingan, lalu daftarkan tim secara online.</p></div><button style={outline} onClick={()=>load().catch(e=>setError(e.message))}>Muat ulang</button></div>
   {loading&&<p className="muted">Memuat turnamen offline...</p>}{error&&<p className="form-note">{error}</p>}
   {!loading&&!error&&!events.length&&<div style={box}>Belum ada turnamen offline yang membuka pendaftaran. Silakan cek kembali nanti.</div>}
-  <style>{`.offline-event-grid{display:grid;grid-template-columns:repeat(${layout.desktop==="auto"?"auto-fit":layout.desktop},${layout.desktop==="auto"?"minmax(210px,1fr)":"minmax(0,1fr)"});gap:15px}@media(max-width:650px){.offline-event-grid{grid-template-columns:repeat(${layout.mobile==="auto"?"auto-fit":layout.mobile},${layout.mobile==="auto"?"minmax(150px,1fr)":"minmax(0,1fr)"});gap:9px}.offline-event-grid article{min-width:0}.offline-event-grid article img{object-fit:contain}}`}</style>
+  <style>{`.offline-event-grid{display:grid;grid-template-columns:repeat(${layout.desktop==="auto"?"auto-fit":layout.desktop},${layout.desktop==="auto"?"minmax(210px,1fr)":"minmax(0,1fr)"});gap:15px}@media(max-width:650px){.offline-event-grid{grid-template-columns:repeat(${layout.mobile==="auto"?"auto-fit":layout.mobile},${layout.mobile==="auto"?"minmax(150px,1fr)":"minmax(0,1fr)"});gap:9px}.offline-event-grid article{min-width:0}.offline-event-grid article img{object-fit:contain}}@media(max-width:650px){
+.offline-event-grid{gap:10px!important;align-items:stretch}
+.offline-event-card{border-radius:12px!important;min-width:0!important;box-shadow:0 8px 22px rgba(0,0,0,.18)}
+.offline-event-card>div:first-child{padding:8px 9px!important;font-size:8px!important;letter-spacing:.6px!important;line-height:1.3}
+.offline-event-card>button[aria-label^="Lihat poster"]{height:116px!important}
+.offline-event-card>div:has(>.offline-event-card-body){padding:9px!important}
+.offline-event-card .eyebrow{font-size:8px!important;letter-spacing:.6px!important;line-height:1.25}
+.offline-event-title{font-size:clamp(12px,3.1vw,16px)!important;line-height:1.2!important;overflow-wrap:anywhere;margin:5px 0!important}
+.offline-event-description{font-size:10px!important;line-height:1.35!important;margin:5px 0 8px!important;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.offline-event-card-body>button{font-size:9px!important;padding:7px 6px!important;margin:3px 0 8px!important;justify-content:center!important}
+.offline-event-card-body>b{font-size:12px!important}
+.offline-event-modes{gap:6px!important;margin-top:8px!important}
+.offline-event-modes>div{padding:7px!important;gap:5px!important;border-radius:8px!important}
+.offline-event-modes>div>div{font-size:10px!important;align-items:flex-start!important;flex-direction:column!important;gap:2px!important}
+.offline-event-modes>div>small{font-size:9px!important;line-height:1.25}
+.offline-event-modes button{padding:8px 5px!important;font-size:10px!important;border-radius:7px!important}
+}
+@media(max-width:390px){
+.offline-event-grid{gap:7px!important}
+.offline-event-card>button[aria-label^="Lihat poster"]{height:94px!important}
+.offline-event-card-body{padding:7px!important}
+.offline-event-modes>div>div{font-size:9px!important}
+.offline-event-modes button{font-size:9px!important}
+}`}</style>
   <div className="offline-event-grid">
-   {events.map(event=><article key={event.id} style={{...box,overflow:"hidden",padding:0}}>
+   {events.map(event=><article key={event.id} className="offline-event-card" style={{...box,overflow:"hidden",padding:0}}>
     <div style={{padding:"11px 15px",background:"#0a1824",borderBottom:"1px solid #263c4d",color:"#42dfad",fontSize:10,fontWeight:900,letterSpacing:1.2}}>
       {event.modes?.length ? event.modes.map(m=>m.mode==="BR"?"BATTLE ROYALE":"CLASH SQUAD").join(" × ") : "TURNAMEN OFFLINE"}
     </div>
     {event.poster_url?<button type="button" onClick={()=>setPosterPreview({url:event.poster_url,title:event.title})} aria-label={"Lihat poster "+event.title} style={{display:"block",width:"100%",height:230,padding:0,border:0,background:"#08121e",cursor:"zoom-in",overflow:"hidden"}}><img src={event.poster_url} alt={"Poster "+event.title} loading="lazy" style={{display:"block",width:"100%",height:"100%",objectFit:"contain"}}/><span style={{display:"block",position:"relative",marginTop:-25,textAlign:"right",padding:"4px 9px",fontSize:11,color:"#fff",textShadow:"0 1px 4px #000"}}>Klik untuk perbesar</span></button>:<div style={{height:170,display:"grid",placeItems:"center",background:"linear-gradient(135deg,#1d2b48,#103c3a)",fontFamily:"'Barlow Condensed',sans-serif",fontSize:34,fontWeight:900,textAlign:"center"}}>{event.title}</div>}
-    <div style={{padding:16}}>
+    <div className="offline-event-card-body" style={{padding:16}}>
       <div className="eyebrow">PENDAFTARAN DIBUKA</div>
-      <h3 style={{margin:"8px 0",color:"#edf4fb"}}>{event.title}</h3>
-      {event.description&&<p style={{fontSize:12,color:"#a9bacb",lineHeight:1.7,margin:"7px 0 14px"}}>{event.description}</p>}
+      <h3 className="offline-event-title" style={{margin:"8px 0",color:"#edf4fb"}}>{event.title}</h3>
+      {event.description&&<p className="offline-event-description" style={{fontSize:12,color:"#a9bacb",lineHeight:1.7,margin:"7px 0 14px"}}>{event.description}</p>}
       <button type="button" onClick={()=>setExpandedEvents(v=>({...v,[event.id]:!v[event.id]}))} aria-expanded={Boolean(expandedEvents[event.id])} style={{...outline,width:"100%",display:"flex",justifyContent:"space-between",alignItems:"center",margin:"4px 0 14px"}}>
         {expandedEvents[event.id]?"SEMBUNYIKAN DETAIL":"LIHAT DETAIL EVENT"} <span>{expandedEvents[event.id]?"−":"＋"}</span>
       </button>
@@ -45,7 +68,7 @@ export default function OfflinePublicEvents(){
         <div>🎮 Mode: {event.modes?.map(m=>m.mode==="BR"?"Battle Royale":"Clash Squad").join(" × ")||"Menyusul"}</div>
       </div>}
       <b style={{color:"#56e6b1"}}>{rupiah(event.registration_fee)} / slot</b>
-      <div style={{display:"grid",gap:9,marginTop:14}}>{event.modes.map(m=><div key={m.id} style={{background:"#142234",borderRadius:9,padding:11,display:"grid",gap:7}}><div style={{display:"flex",justifyContent:"space-between",gap:8}}><b>{m.mode==="BR"?"Battle Royale":"Clash Squad"}</b><small>{m.registered_slots}/{m.max_slots} slot</small></div><small style={{color:"#92a7bb"}}>{m.remaining_slots} slot tersisa{m.mode==="CS"&&m.allow_multi_slot?" · Multi-slot maks. "+m.max_slots_per_team:""}</small><button style={primary} disabled={!m.remaining_slots} onClick={()=>begin(event,m)}>{m.remaining_slots?"Daftar "+m.mode:"Slot Penuh"}</button></div>)}</div>
+      <div className="offline-event-modes" style={{display:"grid",gap:9,marginTop:14}}>{event.modes.map(m=><div key={m.id} style={{background:"#142234",borderRadius:9,padding:11,display:"grid",gap:7}}><div style={{display:"flex",justifyContent:"space-between",gap:8}}><b>{m.mode==="BR"?"Battle Royale":"Clash Squad"}</b><small>{m.registered_slots}/{m.max_slots} slot</small></div><small style={{color:"#92a7bb"}}>{m.remaining_slots} slot tersisa{m.mode==="CS"&&m.allow_multi_slot?" · Multi-slot maks. "+m.max_slots_per_team:""}</small><button style={primary} disabled={!m.remaining_slots} onClick={()=>begin(event,m)}>{m.remaining_slots?"Daftar "+m.mode:"Slot Penuh"}</button></div>)}</div>
     </div>
   </article>)}
   </div>
