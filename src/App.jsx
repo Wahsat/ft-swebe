@@ -79,7 +79,7 @@ function Brand() {
 function Header({ onLogin, onNavigate, memberAccount, onAccount }) {
   return <header className="topbar"><div className="container nav">
     <a className="brand-link" href="#"><Brand /></a>
-    <nav className="portal-nav"><a href="#jadwal">SESI FT 5K</a><button type="button" onClick={() => onNavigate("offline")}>INFO OFFLINE BYL</button><button type="button" onClick={() => onNavigate("komunitas")}>GRUB KOMUNITAS</button><button type="button" onClick={() => onNavigate("shop")}>SWEBE SHOP</button><a href="#tentang">TENTANG</a></nav>
+    <nav className="portal-nav"><button type="button" onClick={() => onNavigate("informasi")}>INFORMASI</button><button type="button" onClick={() => onNavigate("komunitas")}>KOMUNITAS</button><button type="button" onClick={() => onNavigate("offline")}>INFO TOUR OFFLINE BOYOLALI</button><a href="#tentang">TENTANG</a></nav>
     <button className="btn btn-outline" onClick={memberAccount ? onAccount : onLogin}>{memberAccount ? (memberAccount.displayName || memberAccount.email || "Akun Member") : "Masuk / Daftar"}</button>
   </div></header>;
 }
@@ -156,8 +156,8 @@ function AdminChatWidget() {
         <button type="button" onClick={() => setIsOpen(false)} aria-label="Tutup chat" style={{ border: 0, background: "transparent", color: "#b8c5d2", fontSize: 24, cursor: "pointer" }}>×</button>
       </div>
       <div style={{ padding: 16 }}>
-        <div style={{ padding: 12, borderRadius: "4px 14px 14px 14px", background: "#1a2935", color: "#dce6ef", fontSize: 13, lineHeight: 1.6 }}>Halo! Ada yang bisa kami bantu seputar jadwal dan pendaftaran FT SWEBE?</div>
-        <p style={{ margin: "12px 0 0", color: "#9fb0c0", fontSize: 12, lineHeight: 1.5 }}>Chat WhatsApp Admin akan segera tersedia di sini.</p>
+        <div style={{ padding: 12, borderRadius: "4px 14px 14px 14px", background: "#1a2935", color: "#dce6ef", fontSize: 13, lineHeight: 1.6 }}>Halo! Ada yang bisa kami bantu seputar informasi komunitas, jadwal, dan pendaftaran event offline KFF Boyolali?</div>
+        <p style={{ margin: "12px 0 0", color: "#9fb0c0", fontSize: 12, lineHeight: 1.5 }}>Chat WhatsApp Admin SWEBE PORTAL akan segera tersedia di sini.</p>
       </div>
       <div style={{ padding: "0 16px 16px" }}><button type="button" disabled style={{ width: "100%", padding: "11px 14px", border: 0, borderRadius: 10, background: "#1d5547", color: "#a8c9be", fontWeight: 800, cursor: "not-allowed", opacity: .8 }}>WhatsApp segera hadir</button></div>
     </section>}
@@ -357,16 +357,10 @@ export default function App() {
     setRecoveryMessage(error ? error.message : "Password akun berhasil diperbarui. Silakan masuk kembali.");
     if (!error) { setRecoveryMode(false); setNewPassword(""); await supabase.auth.signOut(); }
   };
-  // Saat halaman pertama kali dibuka atau di-refresh, arahkan langsung ke pilihan sesi FT 5K.
+  // Portal dibuka dari bagian paling atas; FT 5K tetap tersedia di sistem dan panel pengelola.
   useEffect(() => {
-    if ("scrollRestoration" in window.history) {
-      window.history.scrollRestoration = "manual";
-    }
-    const goToSessions = () => {
-      document.getElementById("jadwal")?.scrollIntoView({ behavior: "auto", block: "start" });
-    };
+    if ("scrollRestoration" in window.history) window.history.scrollRestoration = "manual";
     window.scrollTo(0, 0);
-    requestAnimationFrame(goToSessions);
   }, []);
   useEffect(() => {
     if (!activePanel) return;
@@ -383,17 +377,21 @@ export default function App() {
   return <div className="app-shell">
     <Header onLogin={() => setModal("login")} onNavigate={openPanel} memberAccount={memberAccount} onAccount={() => setModal("member")} />
     <main>
-      <section className="hero"><div className="container hero-grid">
-        <div><div className="eyebrow"><span className="pulse" /> FAST TOUR FREE FIRE · POWERED BY KFF BOYOLALI</div><h1>MAIN SERIUS.<br/><span>MENANG BARENG.</span></h1><p className="hero-copy">Tempatnya latihan dan adu strategi. Daftarkan tim kamu di FT SWEBE, pilih sesi, dan siap bertanding.</p><div className="hero-actions"><a className="btn btn-primary" href="#jadwal">Lihat Jadwal <span>↗</span></a><button className="btn btn-outline" onClick={() => setModal("login")}>Masuk Member</button></div><div className="hero-stats"><div><b>Rp5K</b><span>Per tim</span></div><div><b>12</b><span>Slot per sesi</span></div><div><b>11</b><span>Sesi harian</span></div></div></div>
-        <div className="hero-art"><div className="orbit orbit-one" /><div className="orbit orbit-two" /><div className="hero-emblem"><span>FT</span><b>SWEBE</b><small>FAST TOUR ARENA</small></div><div className="floating-tag tag-top">⚡ FAST TOUR 5K</div><div className="floating-tag tag-bottom">✦ PLAY • FIGHT • WIN</div></div>
+      <section className="hero portal-hero"><div className="container hero-grid">
+        <div><div className="eyebrow"><span className="pulse" /> COMMUNITY PORTAL · POWERED BY KFF BOYOLALI</div><h1>ONE PORTAL<br/><span>ONE COMMUNITY.</span></h1><p className="hero-copy">Temukan informasi kegiatan, turnamen offline, ruang latihan scrim, dan aktivitas komunitas dalam satu portal. SWEBE hadir untuk menghubungkan pemain, tim, dan komunitas.</p><div className="hero-actions"><button className="btn btn-primary" onClick={() => openPanel("offline")}>INFO TOUR OFFLINE <span>↗</span></button><button className="btn btn-outline" onClick={() => openPanel("komunitas")}>GABUNG KOMUNITAS</button></div><div className="portal-powered"><span className="kff-mini">KFF</span><b>POWERED BY KFF BOYOLALI</b></div></div>
+        <div className="hero-art"><div className="orbit orbit-one" /><div className="orbit orbit-two" /><div className="hero-emblem"><span>S</span><b>SWEBE</b><small>COMMUNITY PORTAL</small></div><div className="floating-tag tag-top">✦ INFORMASI KOMUNITAS</div><div className="floating-tag tag-bottom">CONNECT · SHARE · GROW</div></div>
       </div></section>
-      <section className="schedule section" id="jadwal"><div className="container"><div className="section-heading"><div><div className="eyebrow">SESI HARIAN · FT 5K</div><h2>Pilih <span>sesimu.</span></h2><p className="muted">Pilih waktu bertanding yang tersedia. Setiap sesi dibatasi maksimal 12 tim.</p></div><div className="live-time"><span className="pulse" /> WAKTU WIB <b>{clock}</b><small>{operationalDate}</small></div></div>
-        <div className="schedule-meta"><span><i className="pulse" /> PENDAFTARAN FT 5K</span><b>Rp5.000 <small>/ tim</small></b><span className="schedule-limit">MAKS. 12 TIM / SESI</span></div><div className="session-grid">{publicSessions.map(s => <SessionCard key={s.id} session={s} onRegister={setRegistrationSession} />)}</div>{publicSessionsLoading && <p className="demo-note">Memuat jadwal sesi dari database...</p>}{publicSessionsError && <p className="demo-note">{publicSessionsError}</p>}{!publicSessionsLoading && !publicSessionsError && publicSessions.length === 0 && <p className="demo-note">Jadwal sesi belum tersedia. Silakan cek kembali nanti.</p>}
+      <section className="portal-info section" id="informasi"><div className="container"><div className="section-heading"><div><div className="eyebrow">UPDATE & PENGUMUMAN</div><h2>INFORMASI <span>TERBARU</span></h2><p className="muted">Pilih informasi untuk menuju halaman layanan dan aktivitas komunitas terkait.</p></div></div>
+        <div className="portal-info-grid">
+          <button className="portal-info-card kff-card" onClick={() => openPanel("offline")}><span className="portal-info-tag">INFO TOUR OFFLINE BOYOLALI</span><strong>KFF <em>BOYOLALI</em></strong><b>Informasi Turnamen Offline</b><p>Jadwal, poster, ketentuan, kuota, dan pendaftaran turnamen offline KFF Boyolali.</p><small>BUKA HALAMAN EVENT KFF BOYOLALI ↗</small></button>
+          <div className="portal-info-card scrim-card"><span className="portal-info-tag">RUANG LATIHAN KOMUNITAS</span><strong>SCRIM <em>ARENA</em></strong><b>Scrim by SWEBE</b><p>Tempat latihan tim, mengasah strategi, mencari lawan tanding, dan membangun chemistry sebelum kompetisi.</p><small>COMING SOON</small></div>
+          <button className="portal-info-card community-card" onClick={() => openPanel("komunitas")}><span className="portal-info-tag">KABAR & AKTIVITAS</span><strong>KABAR <em>KOMUNITAS</em></strong><b>Aktivitas Komunitas</b><p>Ikuti kabar terbaru, kegiatan anggota, dokumentasi keseruan, dan cerita dari komunitas Free Fire.</p><small>JELAJAHI KOMUNITAS ↗</small></button>
+        </div>
       </div></section>
-      {activePanel === "offline" && <OfflinePublicEvents />}
+      <OfflinePublicEvents />
       {activePanel === "shop" && <section className="portal-extra section" id="shop"><div className="container portal-extra-card"><div><div className="eyebrow">MERCHANDISE & KEBUTUHAN GAMING</div><h2>SWEBE <span>SHOP</span></h2><p className="muted">Katalog produk dan merchandise SWEBE akan ditampilkan di sini.</p></div><span className="portal-extra-tag">SEGERA HADIR</span></div></section>}
-      <section className="benefits section" id="tentang"><div className="container benefit-grid"><div><div className="eyebrow">TENTANG SWEBE</div><h2>Tempat tumbuhnya<br/><span>komunitas.</span></h2><p className="muted">FT SWEBE adalah wadah Fast Tour Free Fire untuk latihan, adu strategi, dan membangun semangat kompetitif bersama komunitas.</p></div><div className="benefit-card"><b>01 / MUDAH DAFTAR</b><h3>Guest & Member</h3><p>Ikut turnamen tanpa wajib membuat akun, atau buat akun Member untuk menikmati fitur tambahan.</p></div><div className="benefit-card"><b>02 / SLOT TERJAGA</b><h3>12 Tim per Sesi</h3><p>Informasi kapasitas sesi akan diperbarui dari database saat sistem sudah terhubung.</p></div><div className="benefit-card"><b>03 / MEMBER REWARD</b><h3>10x + 1 Gratis</h3><p>Setiap 10 pendaftaran berbayar yang memenuhi syarat, Member memperoleh 1 tiket FT 5K gratis.</p></div></div></section>
-      {activePanel === "komunitas" && <section className="community section" id="komunitas"><div className="container community-box"><div><div className="eyebrow">GABUNG KOMUNITAS</div><h2>Join <span>Group WA.</span></h2><p className="muted">Ikuti informasi turnamen dan komunitas Free Fire Boyolali.</p></div><div className="community-links"><span>Grup Free Fire Boyolali</span><span>Grup FT by SWEBE</span><span>Saluran WA FT SWEBE</span></div></div></section>}
+      <section className="benefits section" id="tentang"><div className="container benefit-grid"><div><div className="eyebrow">TENTANG SWEBE</div><h2>One Portal.<br/><span>One Community.</span></h2><p className="muted">SWEBE adalah portal informasi dan ruang terhubung bagi pemain, tim, serta komunitas Free Fire. Temukan turnamen offline, aktivitas komunitas, dan ruang latihan scrim dalam satu tempat.</p></div><div className="benefit-card"><b>01 / INFORMASI</b><h3>Info Terpusat</h3><p>Informasi kegiatan dan turnamen komunitas dapat ditemukan melalui satu portal.</p></div><div className="benefit-card"><b>02 / KOMPETISI</b><h3>Turnamen Offline</h3><p>Lihat poster, ketentuan, kuota, dan lakukan pendaftaran event secara online.</p></div><div className="benefit-card"><b>03 / KOMUNITAS</b><h3>Connect · Share · Grow</h3><p>Terhubung dengan komunitas, berbagi aktivitas, dan berkembang bersama.</p></div></div></section>
+      {activePanel === "komunitas" && <section className="community section" id="komunitas"><div className="container community-box"><div><div className="eyebrow">GABUNG KOMUNITAS</div><h2>Join <span>Group WA.</span></h2><p className="muted">Ikuti informasi turnamen dan komunitas Free Fire Boyolali.</p></div><div className="community-links"><span>Grup Free Fire Boyolali</span><span>Grup Scrim by SWEBE</span><span>Saluran WA KFF BYL</span></div></div></section>}
     </main>
     <footer><div className="container footer-row"><Brand /><span>© {new Date().getFullYear()} SWEBE PORTAL · Powered by KFF Boyolali.</span><button className="footer-admin" onClick={() => setModal("dashboard")}>Panel Pengelola</button></div></footer>
     {registrationSession && <RegistrationModal session={registrationSession} onClose={() => setRegistrationSession(null)} />}
