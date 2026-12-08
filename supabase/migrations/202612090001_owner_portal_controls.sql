@@ -1,5 +1,5 @@
--- Owner-only SWEBE portal controls for offline events.
--- Apply this migration in Supabase SQL Editor before deploying the Worker.
+-- SWEBE Portal Owner controls.
+-- Additive only: existing event, registration, and payment rows are retained.
 alter table public.offline_events
   add column if not exists is_homepage_visible boolean not null default true,
   add column if not exists is_archived boolean not null default false;
@@ -15,5 +15,5 @@ revoke all on public.portal_settings from anon, authenticated;
 grant all on public.portal_settings to service_role;
 
 insert into public.portal_settings (key, value)
-values ('offline_event_layout', '{"desktop":3,"mobile":2}'::jsonb)
+values ('offline_event_layout', '{"desktop":3,"mobile":3}'::jsonb)
 on conflict (key) do nothing;
