@@ -55,6 +55,19 @@ export default {
           const supabaseUrl = env.SUPABASE_URL, secretKey = env.SUPABASE_SECRET_KEY;
           if (!supabaseUrl || !secretKey) return json({ ok:false, error:"Konfigurasi database belum tersedia." },503);
           const headers = { apikey:secretKey, authorization:"Bearer "+secretKey, "content-type":"application/json" };
+          const offlineUrl=new URL("/rest/v1/offline_payments",supabaseUrl);
+          offlineUrl.searchParams.set("select","id,order_id,amount,total_amount,status");offlineUrl.searchParams.set("provider","eq.swebe_pay");offlineUrl.searchParams.set("provider_reference","eq."+String(event.data.id));offlineUrl.searchParams.set("limit","2");
+          const ofr=await fetch(offlineUrl,{headers,signal:AbortSignal.timeout(10000)});if(!ofr.ok)return json({ok:false,error:"Gagal mencari pembayaran Tour Offline."},502);
+          const offlineRows=await ofr.json();if(offlineRows.length>1)return json({ok:false,error:"Referensi pembayaran offline tidak unik."},409);
+          if(offlineRows.length===1){
+            const o=offlineRows[0];if(Number(o.total_amount)!==amount)return json({ok:false,error:"Nominal dasar invoice offline tidak cocok."},409);
+            if(!["pending","paid"].includes(o.status))return json({ok:false,error:"Status pesanan offline tidak valid."},409);
+            const paidAt=Number.isNaN(Date.parse(event.data.paid_at))?new Date().toISOString():new Date(event.data.paid_at).toISOString();
+            if(o.status==="pending"){const p=new URL("/rest/v1/offline_payments",supabaseUrl);p.searchParams.set("id","eq."+o.id);p.searchParams.set("status","eq.pending");const pr=await fetch(p,{method:"PATCH",headers:{...headers,Prefer:"return=representation"},body:JSON.stringify({status:"paid",paid_at:paidAt})});if(!pr.ok)return json({ok:false,error:"Gagal menandai pembayaran offline lunas."},502);if(!(await pr.json()).length)return json({ok:false,error:"Status pembayaran berubah."},409);}
+            const r=new URL("/rest/v1/offline_registrations",supabaseUrl);r.searchParams.set("order_id","eq."+o.order_id);r.searchParams.set("status","eq.pending");const cr=await fetch(r,{method:"PATCH",headers:{...headers,Prefer:"return=representation"},body:JSON.stringify({status:"confirmed"})});if(!cr.ok)return json({ok:false,error:"Pembayaran offline tercatat tetapi konfirmasi slot gagal."},502);
+            if(!(await cr.json()).length){const v=new URL("/rest/v1/offline_registrations",supabaseUrl);v.searchParams.set("select","id,status");v.searchParams.set("order_id","eq."+o.order_id);const vr=await fetch(v,{headers});const rows=vr.ok?await vr.json():[];if(!rows.length||rows.some(x=>x.status!=="confirmed"))return json({ok:false,error:"Konfirmasi slot offline belum lengkap."},502);}
+            return json({ok:true,paid:true,order_id:o.order_id,type:"offline"});
+          }
           const txUrl = new URL("/rest/v1/payment_transactions",supabaseUrl);
           txUrl.searchParams.set("select","id,registration_id,amount,status");
           txUrl.searchParams.set("provider","eq.swebe_pay");
@@ -137,6 +150,7 @@ export default {
             return json({ ok: false, error: "Sesi login tidak valid atau sudah berakhir." }, 401);
           }
           const user = await userResponse.json();
+          if (user.banned_until && Date.parse(user.banned_until) > Date.now()) return json({ ok:false, error:"Akun dinonaktifkan. Hubungi Owner SWEBE." },403);
           const query = new URL("/rest/v1/staff_roles", supabaseUrl);
           query.searchParams.set("select", "role,display_name");
           query.searchParams.set("user_id", "eq." + user.id);
@@ -188,6 +202,68 @@ export default {
         if (!rows[0] || !["owner","admin"].includes(rows[0].role)) return { error: json({ ok:false, error:"Akses khusus Owner dan Admin." }, 403) };
         return { supabaseUrl, secretKey, accessToken, user, staff: rows[0] };
       };
+      if (url.pathname === "/api/public/offline/events" && request.method === "GET") {
+        try {
+          const base=env.SUPABASE_URL,key=env.SUPABASE_SECRET_KEY;if(!base||!key)return json({ok:false,error:"Server belum dikonfigurasi."},503);
+          const h={apikey:key,authorization:"Bearer "+key,"content-type":"application/json"};
+          const eurl=new URL("/rest/v1/offline_events",base);eurl.searchParams.set("select","id,title,description,poster_url,event_date,location,registration_fee,status");eurl.searchParams.set("status","eq.open");eurl.searchParams.set("order","event_date.asc");
+          const er=await fetch(eurl,{headers:h});if(!er.ok)return json({ok:false,error:"Gagal memuat turnamen."},502);
+          const events=await er.json(),ids=events.map(x=>x.id);let modes=[],regs=[];
+          if(ids.length){const filter="in.("+ids.join(",")+")";const [mr,rr]=await Promise.all([fetch(new URL("/rest/v1/offline_event_modes?select=id,event_id,mode,max_slots,allow_multi_slot,max_slots_per_team&event_id="+encodeURIComponent(filter),base),{headers:h}),fetch(new URL("/rest/v1/offline_registrations?select=event_mode_id,status&event_id="+encodeURIComponent(filter),base),{headers:h})]);if(!mr.ok||!rr.ok)return json({ok:false,error:"Gagal memuat kuota."},502);modes=await mr.json();regs=await rr.json();}
+          return json({
+             ok: true,
+             events: events.map((e) => ({
+               ...e,
+               modes: modes
+                 .filter((m) => m.event_id === e.id)
+                 .map((m) => {
+                   const used = regs.filter(
+                     (r) => r.event_mode_id === m.id && ["pending", "confirmed"].includes(r.status)
+                   ).length;
+                   return {
+                     ...m,
+                     registered_slots: used,
+                     remaining_slots: Math.max(0, m.max_slots - used),
+                   };
+                 }),
+             })),
+           });
+        }catch(e){return json({ok:false,error:String(e?.message||e)},502);}
+      }
+
+      if (url.pathname === "/api/public/offline/register" && request.method === "POST") {
+        try {
+          const base=env.SUPABASE_URL,key=env.SUPABASE_SECRET_KEY;if(!base||!key||!env.SWEBE_PAY_API_KEY)return json({ok:false,error:"Konfigurasi pembayaran belum lengkap."},503);
+          const b=await request.json(),eventId=String(b.eventId||""),modeId=String(b.modeId||""),team=String(b.teamName||"").trim(),captain=String(b.captainName||"").trim(),wa=String(b.whatsapp||"").trim().replace(/[^0-9+]/g,""),slots=Number(b.slots||1);
+          if(!/^[0-9a-f-]{36}$/i.test(eventId)||!/^[0-9a-f-]{36}$/i.test(modeId)||team.length<2||team.length>60||captain.length<2||captain.length>60||wa.replace(/\D/g,"").length<9||wa.length>20||!Number.isSafeInteger(slots)||slots<1||slots>30)return json({ok:false,error:"Periksa data tim dan jumlah slot."},400);
+          const h={apikey:key,authorization:"Bearer "+key,"content-type":"application/json"};let userId=null;const auth=request.headers.get("authorization")||"";
+          if(auth.startsWith("Bearer ")){const u=await fetch(new URL("/auth/v1/user",base),{headers:{apikey:key,authorization:auth}});if(!u.ok)return json({ok:false,error:"Sesi login tidak valid."},401);userId=(await u.json()).id;}
+          const accessCode=userId?null:Array.from(crypto.getRandomValues(new Uint8Array(12)),x=>x.toString(16).padStart(2,"0")).join("").toUpperCase();
+          const accessHash=accessCode?Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(accessCode))),x=>x.toString(16).padStart(2,"0")).join(""):null;
+          const reserve=await fetch(new URL("/rest/v1/rpc/create_offline_order",base),{method:"POST",headers:h,body:JSON.stringify({p_event_id:eventId,p_event_mode_id:modeId,p_team_name:team,p_captain_name:captain,p_whatsapp:wa,p_slot_count:slots,p_user_id:userId,p_access_code_hash:accessHash})});
+          if(!reserve.ok)return json({ok:false,error:"Pendaftaran gagal: "+(await reserve.text()).slice(0,350)},409);
+          const order=await reserve.json();
+          let gateway;try{const g=await fetch("https://pay.swebe.site/api/v1/payments",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+env.SWEBE_PAY_API_KEY},body:JSON.stringify({amount:order.amount*slots,description:"TOUR OFFLINE - "+team+" - "+slots+" SLOT",idempotency_key:"offline-"+order.order_id}),signal:AbortSignal.timeout(15000)});gateway=await g.json();if(!g.ok||!gateway.payment||!gateway.qris_payload)throw new Error(gateway.error||"Gateway gagal membuat QRIS.");}catch(e){const p=new URL("/rest/v1/offline_payments",base);p.searchParams.set("order_id","eq."+order.order_id);await fetch(p,{method:"PATCH",headers:h,body:JSON.stringify({status:"failed"})});const r=new URL("/rest/v1/offline_registrations",base);r.searchParams.set("order_id","eq."+order.order_id);await fetch(r,{method:"PATCH",headers:h,body:JSON.stringify({status:"cancelled"})});return json({ok:false,error:"Invoice gagal dibuat: "+e.message},502);}
+          const p=new URL("/rest/v1/offline_payments",base);p.searchParams.set("order_id","eq."+order.order_id);
+          const saved=await fetch(p,{method:"PATCH",headers:{...h,Prefer:"return=representation"},body:JSON.stringify({provider_reference:gateway.payment.id,invoice_code:gateway.payment.invoice,qris_payload:gateway.qris_payload,expires_at:gateway.payment.expires_at})});if(!saved.ok)return json({ok:false,error:"Invoice dibuat tetapi gagal disimpan ke pesanan. Hubungi admin."},502);
+          const rr=new URL("/rest/v1/offline_registrations",base);rr.searchParams.set("select","registration_code,slot_number");rr.searchParams.set("order_id","eq."+order.order_id);rr.searchParams.set("order","slot_number.asc");const registrations=await (await fetch(rr,{headers:h})).json();
+          return json({ok:true,order:{id:order.order_id,teamName:team,slots,registrations,accessCode,member:!!userId},invoice:{id:gateway.payment.id,invoice:gateway.payment.invoice,amount:gateway.payment.amount,uniqueCode:gateway.payment.unique_code,totalAmount:gateway.payment.total_amount,expiresAt:gateway.payment.expires_at,qrisPayload:gateway.qris_payload}},201);
+        }catch(e){return json({ok:false,error:String(e?.message||e)},502);}
+      }
+
+      if (url.pathname === "/api/public/offline/payment-status" && request.method === "GET") {
+        try{
+          const base=env.SUPABASE_URL,key=env.SUPABASE_SECRET_KEY,orderId=url.searchParams.get("orderId")||"",guest=url.searchParams.get("guestCode")||"";if(!base||!key||!/^[0-9a-f-]{36}$/i.test(orderId))return json({ok:false,error:"Kode pesanan tidak valid."},400);
+          const h={apikey:key,authorization:"Bearer "+key,"content-type":"application/json"},p=new URL("/rest/v1/offline_payments",base);p.searchParams.set("select","order_id,event_mode_id,status,slot_count,access_code_hash");p.searchParams.set("order_id","eq."+orderId);p.searchParams.set("limit","1");
+          const pr=await fetch(p,{headers:h});if(!pr.ok)return json({ok:false,error:"Gagal memeriksa pembayaran."},502);const payment=(await pr.json())[0];if(!payment)return json({ok:false,error:"Pesanan tidak ditemukan."},404);
+          let authorized=false;const auth=request.headers.get("authorization")||"";if(auth.startsWith("Bearer ")){const u=await fetch(new URL("/auth/v1/user",base),{headers:{apikey:key,authorization:auth}});if(u.ok){const user=await u.json(),r=new URL("/rest/v1/offline_registrations",base);r.searchParams.set("select","user_id");r.searchParams.set("order_id","eq."+orderId);r.searchParams.set("limit","1");const rows=await (await fetch(r,{headers:h})).json();authorized=rows[0]?.user_id===user.id;}}
+          if(!authorized&&guest&&payment.access_code_hash){const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(guest.toUpperCase()))),x=>x.toString(16).padStart(2,"0")).join("");authorized=hash===payment.access_code_hash;}if(!authorized)return json({ok:false,error:"Akses pesanan ditolak."},403);
+          let mode=null,group=null;if(payment.status==="paid"){const m=new URL("/rest/v1/offline_event_modes",base);m.searchParams.set("select","mode,whatsapp_group_url");m.searchParams.set("id","eq."+payment.event_mode_id);const rows=await (await fetch(m,{headers:h})).json();mode=rows[0]?.mode||null;group=rows[0]?.whatsapp_group_url||null;}
+          const r=new URL("/rest/v1/offline_registrations",base);r.searchParams.set("select","registration_code,slot_number,status,team_name");r.searchParams.set("order_id","eq."+orderId);r.searchParams.set("order","slot_number.asc");const registrations=await (await fetch(r,{headers:h})).json();
+          return json({ok:true,paid:payment.status==="paid",status:payment.status,mode,whatsappGroupUrl:group,registrations});
+        }catch(e){return json({ok:false,error:String(e?.message||e)},502);}
+      }
+
       if (url.pathname === "/api/public/payment-status" && request.method === "GET") {
         try {
           const supabaseUrl=env.SUPABASE_URL, secretKey=env.SUPABASE_SECRET_KEY;
@@ -294,6 +370,35 @@ export default {
         } catch(e) { return json({ok:false,error:"Terjadi kendala saat memproses pendaftaran: "+String(e?.message||e)},502); }
       }
 
+      if (url.pathname === "/api/member/history" && request.method === "GET") {
+        try {
+          const base=env.SUPABASE_URL,key=env.SUPABASE_SECRET_KEY,auth=request.headers.get("authorization")||"";
+          if(!base||!key||!auth.startsWith("Bearer "))return json({ok:false,error:"Silakan masuk sebagai Member."},401);
+          const userResponse=await fetch(new URL("/auth/v1/user",base),{headers:{apikey:key,authorization:auth},signal:AbortSignal.timeout(8000)});
+          if(!userResponse.ok)return json({ok:false,error:"Sesi login tidak valid."},401);
+          const user=await userResponse.json();
+          if(user.banned_until&&Date.parse(user.banned_until)>Date.now())return json({ok:false,error:"Akun dinonaktifkan. Hubungi Owner SWEBE."},403);
+          if(!user.email_confirmed_at)return json({ok:false,error:"Email belum diverifikasi."},403);
+          const h={apikey:key,authorization:"Bearer "+key,"content-type":"application/json"};
+          const q=new URL("/rest/v1/registrations",base);q.searchParams.set("select","id,registration_code,status,created_at,session_id,team_id,user_id");q.searchParams.set("user_id","eq."+user.id);q.searchParams.set("order","created_at.desc");q.searchParams.set("limit","100");
+          const [rr,sr]=await Promise.all([fetch(q,{headers:h}),fetch(new URL("/rest/v1/sessions?select=id,session_name,operational_date,starts_at&limit=500",base),{headers:h})]);
+          if(!rr.ok||!sr.ok)return json({ok:false,error:"Gagal memuat riwayat FT 5K."},502);
+          const registrations=await rr.json(),sessions=await sr.json(),sessionMap=Object.fromEntries(sessions.map(x=>[x.id,x]));
+          const ids=registrations.map(x=>x.id);let payments=[];
+          if(ids.length){const p=new URL("/rest/v1/payment_transactions",base);p.searchParams.set("select","registration_id,amount,status,paid_at,created_at");p.searchParams.set("registration_id","in.("+ids.join(",")+")");const pr=await fetch(p,{headers:h});if(pr.ok)payments=await pr.json();}
+          const payMap=Object.fromEntries(payments.map(x=>[x.registration_id,x]));
+          const oq=new URL("/rest/v1/offline_registrations",base);oq.searchParams.set("select","id,registration_code,team_name,captain_name,status,fee_amount,created_at,event_id,event_mode_id,order_id,user_id");oq.searchParams.set("user_id","eq."+user.id);oq.searchParams.set("order","created_at.desc");oq.searchParams.set("limit","100");
+          const or=await fetch(oq,{headers:h});if(!or.ok)return json({ok:false,error:"Gagal memuat riwayat Tour Offline."},502);
+          const offline=await or.json(),eventIds=[...new Set(offline.map(x=>x.event_id))],modeIds=[...new Set(offline.map(x=>x.event_mode_id))],orderIds=[...new Set(offline.map(x=>x.order_id))];
+          let events=[],modes=[],offlinePayments=[];
+          if(eventIds.length){const u=new URL("/rest/v1/offline_events",base);u.searchParams.set("select","id,title,event_date,location");u.searchParams.set("id","in.("+eventIds.join(",")+")");const r=await fetch(u,{headers:h});if(r.ok)events=await r.json();}
+          if(modeIds.length){const u=new URL("/rest/v1/offline_event_modes",base);u.searchParams.set("select","id,mode");u.searchParams.set("id","in.("+modeIds.join(",")+")");const r=await fetch(u,{headers:h});if(r.ok)modes=await r.json();}
+          if(orderIds.length){const u=new URL("/rest/v1/offline_payments",base);u.searchParams.set("select","order_id,status,total_amount,paid_at,created_at");u.searchParams.set("order_id","in.("+orderIds.join(",")+")");const r=await fetch(u,{headers:h});if(r.ok)offlinePayments=await r.json();}
+          const eventMap=Object.fromEntries(events.map(x=>[x.id,x])),modeMap=Object.fromEntries(modes.map(x=>[x.id,x.mode])),offlinePayMap=Object.fromEntries(offlinePayments.map(x=>[x.order_id,x]));
+          return json({ok:true,profile:{id:user.id,email:user.email,fullName:user.user_metadata?.full_name||"",whatsapp:user.user_metadata?.whatsapp||"",emailVerifiedAt:user.email_confirmed_at,createdAt:user.created_at},ft5k:registrations.map(x=>({...x,session:sessionMap[x.session_id]||null,payment:payMap[x.id]||null})),offline:offline.map(x=>({...x,event:eventMap[x.event_id]||null,mode:modeMap[x.event_mode_id]||null,payment:offlinePayMap[x.order_id]||null}))});
+        }catch(e){return json({ok:false,error:String(e?.message||e)},502);}
+      }
+
       const staffApi = url.pathname.startsWith("/api/owner/");
       if (staffApi) {
         try {
@@ -374,6 +479,34 @@ export default {
             }
             const regMap=Object.fromEntries(registrations.map(x=>[x.id,x]));
             return json({ok:true,payments:payments.map(x=>({...x,registration:regMap[x.registration_id]||null}))});
+          }
+          if (url.pathname === "/api/owner/members" && request.method === "GET") {
+            if(ctx.staff.role!=="owner")return json({ok:false,error:"Hanya Owner yang dapat mengelola Member."},403);
+            const page=Math.max(1,Math.min(20,Number(url.searchParams.get("page")||1)));
+            const r=await fetch(new URL("/auth/v1/admin/users?page="+page+"&per_page=100",ctx.supabaseUrl),{headers:{apikey:ctx.secretKey,authorization:"Bearer "+ctx.secretKey},signal:AbortSignal.timeout(12000)});
+            if(!r.ok)return json({ok:false,error:"Gagal mengambil daftar akun Member: "+(await r.text()).slice(0,350)},502);
+            const payload=await r.json(),users=payload.users||[],ids=users.map(x=>x.id);
+            let roles=[];
+            if(ids.length){const q=new URL("/rest/v1/staff_roles",ctx.supabaseUrl);q.searchParams.set("select","user_id,role,is_active");q.searchParams.set("user_id","in.("+ids.join(",")+")");const rr=await fetch(q,{headers,signal:AbortSignal.timeout(8000)});if(!rr.ok)return json({ok:false,error:"Gagal memeriksa peran akun."},502);roles=await rr.json();}
+            const roleMap=Object.fromEntries(roles.map(x=>[x.user_id,x]));
+            return json({ok:true,members:users.filter(x=>!roleMap[x.id]).map(x=>({id:x.id,email:x.email||"",fullName:x.user_metadata?.full_name||"",whatsapp:x.user_metadata?.whatsapp||"",createdAt:x.created_at||null,lastSignInAt:x.last_sign_in_at||null,emailConfirmedAt:x.email_confirmed_at||null,bannedUntil:x.banned_until||null})),page,hasMore:users.length===100});
+          }
+          if (url.pathname === "/api/owner/members" && request.method === "PATCH") {
+            if(ctx.staff.role!=="owner")return json({ok:false,error:"Hanya Owner yang dapat mengubah status Member."},403);
+            const body=await request.json(),id=String(body.userId||"");
+            if(!/^[0-9a-f-]{36}$/i.test(id)||typeof body.isActive!=="boolean"||id===ctx.user.id)return json({ok:false,error:"Data akun tidak valid."},400);
+            const q=new URL("/auth/v1/admin/users/"+id,ctx.supabaseUrl);
+            const r=await fetch(q,{method:"PUT",headers:{apikey:ctx.secretKey,authorization:"Bearer "+ctx.secretKey,"content-type":"application/json"},body:JSON.stringify({ban_duration:body.isActive?"none":"876000h"}),signal:AbortSignal.timeout(10000)});
+            if(!r.ok)return json({ok:false,error:"Gagal mengubah status akun: "+(await r.text()).slice(0,350)},502);
+            return json({ok:true});
+          }
+          if (url.pathname === "/api/owner/members/reset-password" && request.method === "POST") {
+            if(ctx.staff.role!=="owner")return json({ok:false,error:"Hanya Owner yang dapat mengirim reset password."},403);
+            const body=await request.json(),email=String(body.email||"").trim().toLowerCase();
+            if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))return json({ok:false,error:"Email tidak valid."},400);
+            const r=await fetch(new URL("/auth/v1/recover?redirect_to="+encodeURIComponent(new URL("/",request.url).toString()),ctx.supabaseUrl),{method:"POST",headers:{apikey:ctx.secretKey,"content-type":"application/json"},body:JSON.stringify({email}),signal:AbortSignal.timeout(10000)});
+            if(!r.ok)return json({ok:false,error:"Permintaan reset password gagal diproses."},502);
+            return json({ok:true,message:"Jika email terdaftar, tautan reset password akan dikirim."});
           }
           if (url.pathname === "/api/owner/admins" && request.method === "GET") {
             if (ctx.staff.role !== "owner") return json({ok:false,error:"Hanya Owner yang dapat mengelola Admin."},403);
@@ -482,6 +615,115 @@ export default {
             const r = await fetch(new URL("/rest/v1/rpc/generate_daily_sessions",ctx.supabaseUrl), { method:"POST", headers:{apikey:ctx.secretKey,authorization:"Bearer "+ctx.accessToken,"content-type":"application/json"}, body:JSON.stringify({p_operational_date:body.operationalDate}), signal:AbortSignal.timeout(12000) });
             if (!r.ok) { const detail = await r.text(); return json({ok:false,error:"Gagal membuat sesi harian (HTTP " + r.status + "): " + detail.slice(0,900),upstreamStatus:r.status},502); }
             return json({ok:true,created:await r.json()});
+          }
+          if (url.pathname.startsWith("/api/owner/offline/") && ctx.staff.role !== "owner") return json({ok:false,error:"Fitur Tour Offline hanya dapat dikelola Owner."},403);
+          if (url.pathname === "/api/owner/offline/poster" && request.method === "POST") {
+            // Accept the image as a raw request body. This avoids multipart
+            // parsing differences across browsers and Cloudflare Worker runtimes.
+            const contentType = (request.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+            const allowed = {"image/jpeg":"jpg","image/png":"png","image/webp":"webp"};
+            if (!allowed[contentType]) return json({ok:false,error:"Format poster harus JPG, PNG, atau WEBP."},400);
+            const declaredSize = Number(request.headers.get("content-length") || 0);
+            if (declaredSize > 5*1024*1024) return json({ok:false,error:"Ukuran poster maksimal 5 MB."},413);
+            const bytes = await request.arrayBuffer();
+            if (bytes.byteLength < 1 || bytes.byteLength > 5*1024*1024) return json({ok:false,error:"Ukuran poster harus 1 byte sampai 5 MB."},400);
+            const key = crypto.randomUUID()+"."+allowed[contentType];
+            const objectUrl = new URL("/storage/v1/object/offline-posters/"+key,ctx.supabaseUrl);
+            const uploaded = await fetch(objectUrl,{method:"POST",headers:{apikey:ctx.secretKey,authorization:"Bearer "+ctx.secretKey,"content-type":contentType,"x-upsert":"false"},body:bytes,signal:AbortSignal.timeout(20000)});
+            if (!uploaded.ok) return json({ok:false,error:"Upload poster ke Supabase Storage gagal: "+(await uploaded.text()).slice(0,350)},502);
+            const publicUrl = new URL("/storage/v1/object/public/offline-posters/"+key,ctx.supabaseUrl).toString();
+            return json({ok:true,url:publicUrl,path:key},201);
+          }
+          if (url.pathname === "/api/owner/offline/events" && request.method === "GET") {
+            const q=new URL("/rest/v1/offline_events",ctx.supabaseUrl);
+            q.searchParams.set("select","*"); q.searchParams.set("order","created_at.desc"); q.searchParams.set("limit","100");
+            const r=await fetch(q,{headers,signal:AbortSignal.timeout(10000)});
+            if(!r.ok){const d=await r.text();return json({ok:false,error:"Gagal memuat turnamen offline: "+d.slice(0,400)},502);}
+            const events=await r.json();
+            const ids=events.map(e=>e.id);
+            let modes=[], registrations=[], payments=[];
+            if(ids.length){
+              const inIds="in.("+ids.join(",")+")";
+              const [mr,rr,pr]=await Promise.all([
+                fetch(new URL("/rest/v1/offline_event_modes?select=*&event_id="+encodeURIComponent(inIds),ctx.supabaseUrl),{headers,signal:AbortSignal.timeout(10000)}),
+                fetch(new URL("/rest/v1/offline_registrations?select=id,event_id,event_mode_id,status,fee_amount&event_id="+encodeURIComponent(inIds),ctx.supabaseUrl),{headers,signal:AbortSignal.timeout(10000)}),
+                fetch(new URL("/rest/v1/offline_payments?select=id,event_id,amount,status&event_id="+encodeURIComponent(inIds),ctx.supabaseUrl),{headers,signal:AbortSignal.timeout(10000)})
+              ]);
+              if(!mr.ok||!rr.ok||!pr.ok)throw new Error("Gagal memuat ringkasan mode, peserta, atau pembayaran offline.");
+              modes=await mr.json();registrations=await rr.json();payments=await pr.json();
+            }
+            return json({ok:true,events:events.map(e=>({...e,modes:modes.filter(m=>m.event_id===e.id).map(m=>({...m,registered_slots:registrations.filter(x=>x.event_mode_id===m.id&&["pending","confirmed"].includes(x.status)).length,paid_slots:registrations.filter(x=>x.event_mode_id===m.id&&x.status==="confirmed").length})),registration_count:registrations.filter(x=>x.event_id===e.id).length,paid_revenue:payments.filter(x=>x.event_id===e.id&&x.status==="paid").reduce((s,p)=>s+Number(p.total_amount||p.amount||0),0)}))});
+          }
+          if (url.pathname === "/api/owner/offline/events" && request.method === "POST") {
+            const body=await request.json();
+            const title=String(body.title||"").trim(), description=String(body.description||"").trim(), location=String(body.location||"").trim();
+            const fee=Number(body.registrationFee), eventDate=String(body.eventDate||"");
+            const modes=Array.isArray(body.modes)?body.modes:[];
+            if(title.length<3||title.length>120||!Number.isSafeInteger(fee)||fee<1||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(eventDate)||!modes.length||modes.length>2) return json({ok:false,error:"Nama, tanggal, harga, dan minimal satu mode turnamen wajib diisi."},400);
+            const normalized=[];
+            for(const m of modes){
+              const mode=String(m.mode||"").toUpperCase(), max=Number(m.maxSlots), multi=mode==="CS"&&!!m.allowMultiSlot, perTeam=multi?Number(m.maxSlotsPerTeam):1, link=String(m.whatsappGroupUrl||"").trim();
+              if(!["BR","CS"].includes(mode)||!Number.isSafeInteger(max)||max<1||!Number.isSafeInteger(perTeam)||perTeam<1||perTeam>max||(mode==="BR"&&(m.allowMultiSlot||perTeam!==1))||(link&&(!/^https:\/\/(chat\.)?whatsapp\.com\//i.test(link)||link.length>500))) return json({ok:false,error:"Pengaturan mode, kuota, multi-slot, atau link WhatsApp tidak valid."},400);
+              normalized.push({mode,max_slots:max,allow_multi_slot:multi,max_slots_per_team:perTeam,whatsapp_group_url:link||null});
+            }
+            if(new Set(normalized.map(x=>x.mode)).size!==normalized.length)return json({ok:false,error:"Mode turnamen tidak boleh duplikat."},400);
+            const create=await fetch(new URL("/rest/v1/offline_events",ctx.supabaseUrl),{method:"POST",headers:{...headers,Prefer:"return=representation"},body:JSON.stringify({title,description:description||null,poster_url:String(body.posterUrl||"").trim()||null,event_date:eventDate,location:location||null,registration_fee:fee,status:body.status==="open"?"open":"draft",created_by:ctx.user.id}),signal:AbortSignal.timeout(10000)});
+            if(!create.ok){const d=await create.text();return json({ok:false,error:"Gagal membuat turnamen: "+d.slice(0,500)},502);}
+            const event=(await create.json())[0];
+            const modeCreate=await fetch(new URL("/rest/v1/offline_event_modes",ctx.supabaseUrl),{method:"POST",headers:{...headers,Prefer:"return=representation"},body:JSON.stringify(normalized.map(m=>({...m,event_id:event.id}))),signal:AbortSignal.timeout(10000)});
+            if(!modeCreate.ok){const d=await modeCreate.text();await fetch(new URL("/rest/v1/offline_events?id=eq."+event.id,ctx.supabaseUrl),{method:"DELETE",headers});return json({ok:false,error:"Turnamen dibuat tetapi pengaturan mode gagal disimpan: "+d.slice(0,400)},502);}
+            return json({ok:true,event,modes:await modeCreate.json()},201);
+          }
+          if (url.pathname === "/api/owner/offline/events" && request.method === "PATCH") {
+            const body=await request.json(), id=String(body.id||"");
+            if(!/^[0-9a-f-]{36}$/i.test(id))return json({ok:false,error:"ID turnamen tidak valid."},400);
+            const patch={};
+            if(body.title!==undefined)patch.title=String(body.title).trim();
+            if(body.description!==undefined)patch.description=String(body.description).trim()||null;
+            if(body.posterUrl!==undefined)patch.poster_url=String(body.posterUrl).trim()||null;
+            if(body.eventDate!==undefined)patch.event_date=body.eventDate;
+            if(body.location!==undefined)patch.location=String(body.location).trim()||null;
+            if(body.registrationFee!==undefined){const n=Number(body.registrationFee);if(!Number.isSafeInteger(n)||n<1)return json({ok:false,error:"Harga pendaftaran tidak valid."},400);patch.registration_fee=n;}
+            if(body.status!==undefined&&!["draft","open","closed","completed","cancelled"].includes(body.status))return json({ok:false,error:"Status turnamen tidak valid."},400);else if(body.status!==undefined)patch.status=body.status;
+            if(Object.keys(patch).length){const u=new URL("/rest/v1/offline_events",ctx.supabaseUrl);u.searchParams.set("id","eq."+id);const r=await fetch(u,{method:"PATCH",headers:{...headers,Prefer:"return=representation"},body:JSON.stringify(patch),signal:AbortSignal.timeout(10000)});if(!r.ok)return json({ok:false,error:"Gagal memperbarui turnamen: "+(await r.text()).slice(0,400)},502);}
+            if(Array.isArray(body.modes)){
+              const existingUrl=new URL("/rest/v1/offline_registrations",ctx.supabaseUrl);existingUrl.searchParams.set("select","event_mode_id");existingUrl.searchParams.set("event_id","eq."+id);existingUrl.searchParams.set("limit","1");
+              const er=await fetch(existingUrl,{headers,signal:AbortSignal.timeout(8000)});if(!er.ok)return json({ok:false,error:"Gagal memeriksa pendaftar sebelum mengubah mode."},502);
+              const hasRegistrations=(await er.json()).length>0;
+              const currentUrl=new URL("/rest/v1/offline_event_modes",ctx.supabaseUrl);currentUrl.searchParams.set("select","id,mode");currentUrl.searchParams.set("event_id","eq."+id);
+              const cr=await fetch(currentUrl,{headers,signal:AbortSignal.timeout(8000)});if(!cr.ok)return json({ok:false,error:"Gagal membaca mode turnamen."},502);
+              const current=await cr.json();
+              for(const m of body.modes){
+                const mode=String(m.mode||"").toUpperCase(),max=Number(m.maxSlots),multi=mode==="CS"&&!!m.allowMultiSlot,per=multi?Number(m.maxSlotsPerTeam):1,link=String(m.whatsappGroupUrl||"").trim();
+                if(!["BR","CS"].includes(mode)||!Number.isSafeInteger(max)||max<1||!Number.isSafeInteger(per)||per<1||per>max||(mode==="BR"&&(m.allowMultiSlot||per!==1))||(link&&(!/^https:\/\/(chat\.)?whatsapp\.com\//i.test(link)||link.length>500)))return json({ok:false,error:"Pengaturan mode tidak valid."},400);
+                const old=current.find(x=>x.mode===mode);
+                if(old){const u=new URL("/rest/v1/offline_event_modes",ctx.supabaseUrl);u.searchParams.set("id","eq."+old.id);const r=await fetch(u,{method:"PATCH",headers:{...headers,Prefer:"return=minimal"},body:JSON.stringify({max_slots:max,allow_multi_slot:multi,max_slots_per_team:per,whatsapp_group_url:link||null}),signal:AbortSignal.timeout(8000)});if(!r.ok)return json({ok:false,error:"Gagal memperbarui mode: "+(await r.text()).slice(0,300)},502);}
+                else {if(hasRegistrations)return json({ok:false,error:"Mode baru tidak dapat ditambahkan setelah pendaftaran dimulai."},409);const r=await fetch(new URL("/rest/v1/offline_event_modes",ctx.supabaseUrl),{method:"POST",headers:{...headers,Prefer:"return=minimal"},body:JSON.stringify({event_id:id,mode,max_slots:max,allow_multi_slot:multi,max_slots_per_team:per,whatsapp_group_url:link||null}),signal:AbortSignal.timeout(8000)});if(!r.ok)return json({ok:false,error:"Gagal menambahkan mode."},502);}
+              }
+              const removed=current.filter(x=>!body.modes.some(m=>String(m.mode).toUpperCase()===x.mode));
+              if(removed.length&&hasRegistrations)return json({ok:false,error:"Mode yang sudah memiliki pendaftar tidak dapat dihapus."},409);
+              for(const old of removed){const u=new URL("/rest/v1/offline_event_modes",ctx.supabaseUrl);u.searchParams.set("id","eq."+old.id);await fetch(u,{method:"DELETE",headers});}
+            }
+            return json({ok:true});
+          }
+          if (url.pathname === "/api/owner/offline/registrations" && request.method === "GET") {
+            const q=new URL("/rest/v1/offline_registrations",ctx.supabaseUrl);q.searchParams.set("select","*");q.searchParams.set("order","created_at.desc");q.searchParams.set("limit","500");
+            if(url.searchParams.get("eventId"))q.searchParams.set("event_id","eq."+url.searchParams.get("eventId"));
+            if(url.searchParams.get("mode"))q.searchParams.set("event_mode_id","eq."+url.searchParams.get("mode"));
+            const r=await fetch(q,{headers,signal:AbortSignal.timeout(10000)});if(!r.ok)return json({ok:false,error:"Gagal memuat data peserta offline: "+(await r.text()).slice(0,400)},502);
+            const rows=await r.json();
+            const modeIds=[...new Set(rows.map(x=>x.event_mode_id))],paymentOrders=[...new Set(rows.map(x=>x.order_id))];
+            let modes=[],payments=[];
+            if(modeIds.length){const u=new URL("/rest/v1/offline_event_modes",ctx.supabaseUrl);u.searchParams.set("select","id,mode");u.searchParams.set("id","in.("+modeIds.join(",")+")");const z=await fetch(u,{headers});if(z.ok)modes=await z.json();}
+            if(paymentOrders.length){const u=new URL("/rest/v1/offline_payments",ctx.supabaseUrl);u.searchParams.set("select","order_id,status,amount,total_amount,provider_reference,paid_at");u.searchParams.set("order_id","in.("+paymentOrders.join(",")+")");const z=await fetch(u,{headers});if(z.ok)payments=await z.json();}
+            const modeMap=Object.fromEntries(modes.map(x=>[x.id,x.mode])),payMap=Object.fromEntries(payments.map(x=>[x.order_id,x]));
+            return json({ok:true,registrations:rows.map(x=>({...x,mode:modeMap[x.event_mode_id]||"—",payment:payMap[x.order_id]||null}))});
+          }
+          if (url.pathname === "/api/owner/offline/payments" && request.method === "GET") {
+            const q=new URL("/rest/v1/offline_payments",ctx.supabaseUrl);q.searchParams.set("select","*");q.searchParams.set("order","created_at.desc");q.searchParams.set("limit","500");
+            if(url.searchParams.get("eventId"))q.searchParams.set("event_id","eq."+url.searchParams.get("eventId"));
+            const r=await fetch(q,{headers,signal:AbortSignal.timeout(10000)});if(!r.ok)return json({ok:false,error:"Gagal memuat pembayaran offline: "+(await r.text()).slice(0,400)},502);
+            return json({ok:true,payments:await r.json()});
           }
           return json({ok:false,error:"Endpoint pengelola tidak ditemukan."},404);
         } catch (error) {
