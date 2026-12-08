@@ -114,3 +114,31 @@
 .registration-result span{margin-top:6px;color:#82a99b;font-size:9px;font-weight:900;letter-spacing:1px}
 .registration-result b{color:#65e7b7;font-size:19px;letter-spacing:1px;overflow-wrap:anywhere}
 .registration-result small{color:#a4b9b0;font-size:10px}
+
+
+/* SWEBE Community Portal landing page */
+.portal-hero{padding:76px 0 68px;background:radial-gradient(ellipse at 78% 48%,#123c354f,transparent 39%),linear-gradient(180deg,#0b1220,#090d16)}
+.portal-powered{display:flex;align-items:center;gap:10px;margin-top:24px;color:#a9bac9;font-size:10px;font-weight:900;letter-spacing:1.2px}
+.kff-mini{width:34px;height:34px;display:grid;place-items:center;border-radius:50%;background:#f5d21b;color:#d9231c;font-weight:1000;border:2px solid #fff;box-shadow:0 2px 12px #0007}
+.portal-info{padding:62px 0 55px;border-top:1px solid #1c2939;background:#0a101a}
+.portal-info-grid{display:grid;grid-template-columns:1.12fr 1fr 1fr;gap:17px}
+.portal-info-card{position:relative;min-height:350px;overflow:hidden;display:flex;flex-direction:column;align-items:flex-start;text-align:left;padding:20px;border:1px solid #2b4552;border-radius:19px;background:linear-gradient(145deg,#172b45,#101d2b);color:#f4f7fb;cursor:pointer;transition:transform .2s,border-color .2s}
+.portal-info-card:before{content:"";position:absolute;width:230px;height:230px;border:1px solid #ffffff2a;border-radius:50%;right:-55px;top:-115px;box-shadow:0 0 0 24px #ffffff08}
+.portal-info-card:hover{transform:translateY(-3px);border-color:#43dca8}
+.portal-info-card.scrim-card{background:linear-gradient(145deg,#143b38,#142c43);cursor:default}
+.portal-info-card.community-card{background:linear-gradient(145deg,#463629,#172c43)}
+.portal-info-tag{position:relative;z-index:1;padding:8px 11px;border:1px solid #3b625c;border-radius:30px;background:#091923;color:#42dfad;font-size:9px;font-weight:900;letter-spacing:1px}
+.portal-info-card>strong{position:relative;z-index:1;margin-top:auto;margin-bottom:23px;font:900 40px/.9 'Barlow Condensed',sans-serif}
+.portal-info-card>strong em{display:block;color:var(--green);font-style:normal}
+.portal-info-card>b{font-size:17px;margin-bottom:8px}
+.portal-info-card>p{font-size:12px;line-height:1.7;color:#9fb1c3;margin:0 0 19px}
+.portal-info-card>small{margin-top:auto;color:var(--green);font-size:10px;font-weight:900;letter-spacing:.8px}
+.community{padding:58px 0 65px}
+.community-box{padding:36px 40px;border:1px solid #294438;background:linear-gradient(110deg,#101e28,#101c2a);border-radius:20px;display:grid;grid-template-columns:1fr 312px;align-items:center;gap:35px}
+.community-box h2{font:900 56px/.98 'Barlow Condensed',sans-serif;margin:17px 0}
+.community-box h2 span{color:var(--green)}
+.community-box .muted{font-size:14px;margin:0}
+.community-links{display:grid;gap:10px;min-width:0}
+.community-links span{padding:14px 17px;border:1px solid #30443e;border-radius:11px;color:#d4e5dd;font-size:12px;background:#10212a}
+@media(max-width:850px){.portal-info-grid{grid-template-columns:1fr 1fr}.portal-info-card:first-child{grid-column:span 2}.community-box{grid-template-columns:1fr;gap:22px}.community-links{grid-template-columns:1fr}}
+@media(max-width:560px){.portal-hero{padding:48px 0 42px}.portal-info{padding:44px 0}.portal-info-grid{grid-template-columns:1fr}.portal-info-card:first-child{grid-column:auto}.portal-info-card{min-height:310px}.community-box{padding:27px 22px}.community-box h2{font-size:48px}.portal-nav{gap:6px!important}.portal-nav button{font-size:8px!important;padding:8px 7px!important}}
