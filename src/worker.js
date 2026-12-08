@@ -623,10 +623,18 @@ export default {
           if (url.pathname === "/api/owner/website-settings" && (request.method === "GET" || request.method === "PUT")) {
             if(ctx.staff.role!=="owner")return json({ok:false,error:"Pengaturan website hanya untuk Owner."},403);
             const table=new URL("/rest/v1/portal_settings",ctx.supabaseUrl);
-            if(request.method==="GET"){table.searchParams.set("select","key,value,updated_at");table.searchParams.set("key","eq.offline_event_layout");const r=await fetch(table,{headers,signal:AbortSignal.timeout(8000)});if(!r.ok)return json({ok:false,error:"Gagal memuat pengaturan website: "+(await r.text()).slice(0,250)},502);const rows=await r.json();return json({ok:true,layout:rows[0]?.value||{desktop:3,mobile:2}});}
+            if(request.method==="GET"){
+              table.searchParams.set("select","key,value,updated_at");table.searchParams.set("key","eq.offline_event_layout");
+              const r=await fetch(table,{headers,signal:AbortSignal.timeout(8000)});
+              if(!r.ok){const d=await r.text();if(/portal_settings|does not exist/i.test(d))return json({ok:true,settingsSchemaReady:false,layout:{desktop:3,mobile:3}});return json({ok:false,error:"Gagal memuat pengaturan website: "+d.slice(0,250)},502);}
+              const rows=await r.json();return json({ok:true,settingsSchemaReady:true,layout:rows[0]?.value||{desktop:3,mobile:3}});
+            }
             const body=await request.json(),desktop=body.desktop==="auto"?"auto":Number(body.desktop),mobile=body.mobile==="auto"?"auto":Number(body.mobile);
             if(!["auto",3,4,6].includes(desktop)||!["auto",1,2,3,4,5,6].includes(mobile))return json({ok:false,error:"Pilihan kolom desktop atau HP tidak valid."},400);
-            const value={desktop,mobile};table.searchParams.set("on_conflict","key");const r=await fetch(table,{method:"POST",headers:{...headers,Prefer:"resolution=merge-duplicates,return=representation"},body:JSON.stringify({key:"offline_event_layout",value,updated_at:new Date().toISOString()}),signal:AbortSignal.timeout(8000)});if(!r.ok)return json({ok:false,error:"Gagal menyimpan pengaturan: "+(await r.text()).slice(0,250)},502);return json({ok:true,layout:value});
+            const value={desktop,mobile};table.searchParams.set("on_conflict","key");
+            const r=await fetch(table,{method:"POST",headers:{...headers,Prefer:"resolution=merge-duplicates,return=representation"},body:JSON.stringify({key:"offline_event_layout",value,updated_at:new Date().toISOString()}),signal:AbortSignal.timeout(8000)});
+            if(!r.ok)return json({ok:false,error:"Gagal menyimpan pengaturan: "+(await r.text()).slice(0,250)},502);
+            return json({ok:true,settingsSchemaReady:true,layout:value});
           }
           if (url.pathname === "/api/owner/offline/events" && request.method === "GET") {
             const q=new URL("/rest/v1/offline_events",ctx.supabaseUrl);
