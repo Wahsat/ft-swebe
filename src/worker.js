@@ -206,12 +206,14 @@ export default {
         try {
           const base=env.SUPABASE_URL,key=env.SUPABASE_SECRET_KEY;if(!base||!key)return json({ok:false,error:"Server belum dikonfigurasi."},503);
           const h={apikey:key,authorization:"Bearer "+key,"content-type":"application/json"};
-          const eurl=new URL("/rest/v1/offline_events",base);eurl.searchParams.set("select","id,title,description,poster_url,event_date,location,registration_fee,status");eurl.searchParams.set("status","eq.open");eurl.searchParams.set("order","event_date.asc");
+          const eurl=new URL("/rest/v1/offline_events",base);eurl.searchParams.set("select","id,title,description,poster_url,event_date,location,registration_fee,status,is_homepage_visible,is_archived");eurl.searchParams.set("status","eq.open");eurl.searchParams.set("is_homepage_visible","eq.true");eurl.searchParams.set("is_archived","eq.false");eurl.searchParams.set("order","event_date.asc");
           const er=await fetch(eurl,{headers:h});if(!er.ok)return json({ok:false,error:"Gagal memuat turnamen."},502);
           const events=await er.json(),ids=events.map(x=>x.id);let modes=[],regs=[];
           if(ids.length){const filter="in.("+ids.join(",")+")";const [mr,rr]=await Promise.all([fetch(new URL("/rest/v1/offline_event_modes?select=id,event_id,mode,max_slots,allow_multi_slot,max_slots_per_team&event_id="+encodeURIComponent(filter),base),{headers:h}),fetch(new URL("/rest/v1/offline_registrations?select=event_mode_id,status&event_id="+encodeURIComponent(filter),base),{headers:h})]);if(!mr.ok||!rr.ok)return json({ok:false,error:"Gagal memuat kuota."},502);modes=await mr.json();regs=await rr.json();}
+          const layoutUrl=new URL("/rest/v1/portal_settings",base);layoutUrl.searchParams.set("select","key,value");layoutUrl.searchParams.set("key","eq.offline_event_layout");const lr=await fetch(layoutUrl,{headers:h});let layout={desktop:3,mobile:2};if(lr.ok){const rows=await lr.json();if(rows[0]?.value)layout={...layout,...rows[0].value};}
           return json({
              ok: true,
+             layout,
              events: events.map((e) => ({
                ...e,
                modes: modes
@@ -634,6 +636,14 @@ export default {
             const publicUrl = new URL("/storage/v1/object/public/offline-posters/"+key,ctx.supabaseUrl).toString();
             return json({ok:true,url:publicUrl,path:key},201);
           }
+          if (url.pathname === "/api/owner/website-settings" && (request.method === "GET" || request.method === "PUT")) {
+            if(ctx.staff.role!=="owner")return json({ok:false,error:"Pengaturan website hanya untuk Owner."},403);
+            const table=new URL("/rest/v1/portal_settings",ctx.supabaseUrl);
+            if(request.method==="GET"){table.searchParams.set("select","key,value,updated_at");table.searchParams.set("key","eq.offline_event_layout");const r=await fetch(table,{headers,signal:AbortSignal.timeout(8000)});if(!r.ok)return json({ok:false,error:"Gagal memuat pengaturan website: "+(await r.text()).slice(0,250)},502);const rows=await r.json();return json({ok:true,layout:rows[0]?.value||{desktop:3,mobile:2}});}
+            const body=await request.json(),desktop=Number(body.desktop),mobile=Number(body.mobile);
+            if(!["auto",3,4,6].includes(desktop)||!["auto",1,2,3,4,5,6].includes(mobile))return json({ok:false,error:"Pilihan kolom desktop atau HP tidak valid."},400);
+            const value={desktop,mobile};table.searchParams.set("on_conflict","key");const r=await fetch(table,{method:"POST",headers:{...headers,Prefer:"resolution=merge-duplicates,return=representation"},body:JSON.stringify({key:"offline_event_layout",value,updated_at:new Date().toISOString()}),signal:AbortSignal.timeout(8000)});if(!r.ok)return json({ok:false,error:"Gagal menyimpan pengaturan: "+(await r.text()).slice(0,250)},502);return json({ok:true,layout:value});
+          }
           if (url.pathname === "/api/owner/offline/events" && request.method === "GET") {
             const q=new URL("/rest/v1/offline_events",ctx.supabaseUrl);
             q.searchParams.set("select","*"); q.searchParams.set("order","created_at.desc"); q.searchParams.set("limit","100");
@@ -685,6 +695,9 @@ export default {
             if(body.location!==undefined)patch.location=String(body.location).trim()||null;
             if(body.registrationFee!==undefined){const n=Number(body.registrationFee);if(!Number.isSafeInteger(n)||n<1)return json({ok:false,error:"Harga pendaftaran tidak valid."},400);patch.registration_fee=n;}
             if(body.status!==undefined&&!["draft","open","closed","completed","cancelled"].includes(body.status))return json({ok:false,error:"Status turnamen tidak valid."},400);else if(body.status!==undefined)patch.status=body.status;
+            if(body.homepageVisible!==undefined)patch.is_homepage_visible=!!body.homepageVisible;
+            if(body.archived!==undefined)patch.is_archived=!!body.archived;
+            if(body.archived===true)patch.is_homepage_visible=false;
             if(Object.keys(patch).length){const u=new URL("/rest/v1/offline_events",ctx.supabaseUrl);u.searchParams.set("id","eq."+id);const r=await fetch(u,{method:"PATCH",headers:{...headers,Prefer:"return=representation"},body:JSON.stringify(patch),signal:AbortSignal.timeout(10000)});if(!r.ok)return json({ok:false,error:"Gagal memperbarui turnamen: "+(await r.text()).slice(0,400)},502);}
             if(Array.isArray(body.modes)){
               const existingUrl=new URL("/rest/v1/offline_registrations",ctx.supabaseUrl);existingUrl.searchParams.set("select","event_mode_id");existingUrl.searchParams.set("event_id","eq."+id);existingUrl.searchParams.set("limit","1");
