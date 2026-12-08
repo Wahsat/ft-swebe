@@ -60,10 +60,10 @@ export default function OfflinePublicEvents(){
       <div className="eyebrow">PENDAFTARAN DIBUKA</div>
       <h3 className="offline-event-title" style={{margin:"8px 0",color:"#edf4fb"}}>{event.title}</h3>
       {event.description&&<p className="offline-event-description" style={{fontSize:12,color:"#a9bacb",lineHeight:1.7,margin:"7px 0 14px"}}>{event.description}</p>}
-      <button type="button" onClick={()=>setExpandedEvents(v=>({...v,[event.id]:!v[event.id]}))} aria-expanded={Boolean(expandedEvents[event.id])} style={{...outline,width:"100%",display:"flex",justifyContent:"space-between",alignItems:"center",margin:"4px 0 14px"}}>
-        {expandedEvents[event.id]?"SEMBUNYIKAN DETAIL":"LIHAT DETAIL EVENT"} <span>{expandedEvents[event.id]?"−":"＋"}</span>
+      <button type="button" onClick={()=>setExpandedEvents(v=>({...v,[event.id]:!v[event.id]}))} aria-expanded={expandedEvents[event.id]!==false} style={{...outline,width:"100%",display:"flex",justifyContent:"space-between",alignItems:"center",margin:"4px 0 14px"}}>
+        {expandedEvents[event.id]===false?"LIHAT DETAIL EVENT":"SEMBUNYIKAN DETAIL"} <span>{expandedEvents[event.id]===false?"＋":"−"}</span>
       </button>
-      {expandedEvents[event.id]&&<div style={{padding:"3px 4px 12px",color:"#c3d1df",fontSize:12,lineHeight:2}}>
+      {expandedEvents[event.id]!==false&&<div style={{padding:"3px 4px 12px",color:"#c3d1df",fontSize:12,lineHeight:2}}>
         <div>🗓 {dateLabel(event.event_date)}</div><div>📍 {event.location||"Lokasi menyusul"}</div>
         <div>🎮 Mode: {event.modes?.map(m=>m.mode==="BR"?"Battle Royale":"Clash Squad").join(" × ")||"Menyusul"}</div>
       </div>}
