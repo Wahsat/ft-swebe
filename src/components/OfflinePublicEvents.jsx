@@ -8,11 +8,11 @@ const input={width:"100%",boxSizing:"border-box",padding:11,border:"1px solid #3
 const primary={padding:"11px 16px",border:0,borderRadius:8,background:"#28d99d",color:"#062017",fontWeight:900,cursor:"pointer"};
 const outline={...primary,background:"#172536",color:"#cbd8e5",border:"1px solid #33485e"};
 export default function OfflinePublicEvents(){
- const [events,setEvents]=useState([]),[loading,setLoading]=useState(true),[error,setError]=useState("");
+ const [events,setEvents]=useState([]),[loading,setLoading]=useState(true),[error,setError]=useState("");\n const [layout,setLayout]=useState({desktop:3,mobile:2});
  const [selected,setSelected]=useState(null),[mode,setMode]=useState(null),[team,setTeam]=useState(""),[captain,setCaptain]=useState(""),[wa,setWa]=useState(""),[slots,setSlots]=useState(1);
  const [busy,setBusy]=useState(false),[posterPreview,setPosterPreview]=useState(null),[message,setMessage]=useState(""),[order,setOrder]=useState(null),[paid,setPaid]=useState(false),[group,setGroup]=useState(null),[paymentStatus,setPaymentStatus]=useState("");
  const [expandedEvents,setExpandedEvents]=useState({});
- const load=async()=>{const r=await fetch("/api/public/offline/events",{cache:"no-store"});const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error||"Gagal memuat turnamen.");setEvents(d.events||[]);};
+ const load=async()=>{const r=await fetch("/api/public/offline/events",{cache:"no-store"});const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error||"Gagal memuat turnamen.");setEvents(d.events||[]);setLayout(d.layout||{desktop:3,mobile:2});};
  useEffect(()=>{load().catch(e=>setError(e.message)).finally(()=>setLoading(false));},[]);
  const check=async()=>{if(!order)return;try{const q=new URLSearchParams({orderId:order.id});if(order.accessCode)q.set("guestCode",order.accessCode);const auth=await supabase.auth.getSession();const r=await fetch("/api/public/offline/payment-status?"+q,{headers:auth.data.session?{authorization:"Bearer "+auth.data.session.access_token}:{},cache:"no-store"});const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error||"Status pembayaran belum tersedia.");setPaymentStatus(d.status);if(d.paid){setPaid(true);setGroup(d.whatsappGroupUrl||null);setOrder(v=>({...v,registrations:d.registrations||v.registrations}));}}catch(e){setMessage(e.message);}};
  useEffect(()=>{if(!order||paid)return;const timer=setInterval(check,4000);return()=>clearInterval(timer);},[order?.id,paid]);
@@ -25,7 +25,7 @@ export default function OfflinePublicEvents(){
   <div className="section-heading"><div><div className="eyebrow">EVENT KOMUNITAS · KFF BOYOLALI</div><h2>INFO OFFLINE <span>BYL</span></h2><p className="muted">Pilih turnamen, mode pertandingan, lalu daftarkan tim secara online.</p></div><button style={outline} onClick={()=>load().catch(e=>setError(e.message))}>Muat ulang</button></div>
   {loading&&<p className="muted">Memuat turnamen offline...</p>}{error&&<p className="form-note">{error}</p>}
   {!loading&&!error&&!events.length&&<div style={box}>Belum ada turnamen offline yang membuka pendaftaran. Silakan cek kembali nanti.</div>}
-  <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(260px,1fr))",gap:15}}>
+  <style>{`.offline-event-grid{display:grid;grid-template-columns:repeat(${layout.desktop==="auto"?"auto-fit":layout.desktop},minmax(0,1fr));gap:15px}@media(max-width:650px){.offline-event-grid{grid-template-columns:repeat(${layout.mobile==="auto"?"auto-fit":layout.mobile},minmax(0,1fr));gap:9px}.offline-event-grid article{min-width:0}.offline-event-grid article img{object-fit:contain}}`}</style>\n  <div className="offline-event-grid">
    {events.map(event=><article key={event.id} style={{...box,overflow:"hidden",padding:0}}>
     <div style={{padding:"11px 15px",background:"#0a1824",borderBottom:"1px solid #263c4d",color:"#42dfad",fontSize:10,fontWeight:900,letterSpacing:1.2}}>
       {event.modes?.length ? event.modes.map(m=>m.mode==="BR"?"BATTLE ROYALE":"CLASH SQUAD").join(" × ") : "TURNAMEN OFFLINE"}
