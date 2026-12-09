@@ -252,13 +252,13 @@ export default {
       if (url.pathname === "/api/public/offline/payment-status" && request.method === "GET") {
         try{
           const base=env.SUPABASE_URL,key=env.SUPABASE_SECRET_KEY,orderId=url.searchParams.get("orderId")||"",guest=url.searchParams.get("guestCode")||"";if(!base||!key||!/^[0-9a-f-]{36}$/i.test(orderId))return json({ok:false,error:"Kode pesanan tidak valid."},400);
-          const h={apikey:key,authorization:"Bearer "+key,"content-type":"application/json"},p=new URL("/rest/v1/offline_payments",base);p.searchParams.set("select","order_id,event_mode_id,status,slot_count,access_code_hash");p.searchParams.set("order_id","eq."+orderId);p.searchParams.set("limit","1");
+          const h={apikey:key,authorization:"Bearer "+key,"content-type":"application/json"},p=new URL("/rest/v1/offline_payments",base);p.searchParams.set("select","order_id,event_mode_id,status,slot_count,access_code_hash,expires_at");p.searchParams.set("order_id","eq."+orderId);p.searchParams.set("limit","1");
           const pr=await fetch(p,{headers:h});if(!pr.ok)return json({ok:false,error:"Gagal memeriksa pembayaran."},502);const payment=(await pr.json())[0];if(!payment)return json({ok:false,error:"Pesanan tidak ditemukan."},404);
           let authorized=false;const auth=request.headers.get("authorization")||"";if(auth.startsWith("Bearer ")){const u=await fetch(new URL("/auth/v1/user",base),{headers:{apikey:key,authorization:auth}});if(u.ok){const user=await u.json(),r=new URL("/rest/v1/offline_registrations",base);r.searchParams.set("select","user_id");r.searchParams.set("order_id","eq."+orderId);r.searchParams.set("limit","1");const rows=await (await fetch(r,{headers:h})).json();authorized=rows[0]?.user_id===user.id;}}
           if(!authorized&&guest&&payment.access_code_hash){const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(guest.toUpperCase()))),x=>x.toString(16).padStart(2,"0")).join("");authorized=hash===payment.access_code_hash;}if(!authorized)return json({ok:false,error:"Akses pesanan ditolak."},403);
           let mode=null,group=null;if(payment.status==="paid"){const m=new URL("/rest/v1/offline_event_modes",base);m.searchParams.set("select","mode,whatsapp_group_url");m.searchParams.set("id","eq."+payment.event_mode_id);const rows=await (await fetch(m,{headers:h})).json();mode=rows[0]?.mode||null;group=rows[0]?.whatsapp_group_url||null;}
           const r=new URL("/rest/v1/offline_registrations",base);r.searchParams.set("select","registration_code,slot_number,status,team_name");r.searchParams.set("order_id","eq."+orderId);r.searchParams.set("order","slot_number.asc");const registrations=await (await fetch(r,{headers:h})).json();
-          return json({ok:true,paid:payment.status==="paid",status:payment.status,mode,whatsappGroupUrl:group,registrations});
+          return json({ok:true,paid:payment.status==="paid",status:payment.status,expiresAt:payment.expires_at||null,mode,whatsappGroupUrl:group,registrations});
         }catch(e){return json({ok:false,error:String(e?.message||e)},502);}
       }
 
