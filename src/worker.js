@@ -489,6 +489,39 @@ export default {
         }catch(e){return json({ok:false,error:String(e?.message||e)},502);}
       }
 
+      if (url.pathname === "/api/guest/update-registration" && request.method === "POST") {
+        try {
+          const base=env.SUPABASE_URL,key=env.SUPABASE_SECRET_KEY,body=await request.json();
+          const code=String(body.accessCode||"").trim().toUpperCase(),type=String(body.type||""),id=String(body.id||"");
+          const teamName=String(body.teamName||"").trim(),captainName=String(body.captainName||"").trim(),whatsapp=String(body.whatsapp||"").trim().replace(/[^0-9+]/g,"");
+          if(!base||!key||! /^[A-F0-9]{18,24}$/.test(code))return json({ok:false,error:"Kode akses Guest tidak valid."},400);
+          if(!["scrim","offline"].includes(type)||!/^[0-9a-f-]{36}$/i.test(id))return json({ok:false,error:"Data pendaftaran tidak valid."},400);
+          if(teamName.length<2||teamName.length>60||captainName.length<2||captainName.length>60||whatsapp.replace(/\D/g,"").length<9||whatsapp.length>20)return json({ok:false,error:"Nama tim, nama kapten, atau nomor WhatsApp tidak valid."},400);
+          const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(code))),b=>b.toString(16).padStart(2,"0")).join("");
+          const h={apikey:key,authorization:"Bearer "+key,"content-type":"application/json"};
+          if(type==="scrim"){
+            const q=new URL("/rest/v1/registrations",base);q.searchParams.set("select","id,team_id,status");q.searchParams.set("id","eq."+id);q.searchParams.set("guest_code_hash","eq."+hash);q.searchParams.set("limit","1");
+            const r=await fetch(q,{headers:h});if(!r.ok)return json({ok:false,error:"Gagal memeriksa pendaftaran."},502);const reg=(await r.json())[0];if(!reg)return json({ok:false,error:"Pendaftaran tidak ditemukan."},404);
+            const tq=new URL("/rest/v1/payment_transactions",base);tq.searchParams.set("select","status");tq.searchParams.set("registration_id","eq."+id);tq.searchParams.set("limit","1");
+            const tr=await fetch(tq,{headers:h});if(!tr.ok)return json({ok:false,error:"Gagal memeriksa pembayaran."},502);const tx=(await tr.json())[0];
+            if(String(tx?.status||"").toLowerCase()!=="pending")return json({ok:false,error:"Data tidak dapat diubah karena pembayaran bukan PENDING."},409);
+            const u=new URL("/rest/v1/teams",base);u.searchParams.set("id","eq."+reg.team_id);
+            const saved=await fetch(u,{method:"PATCH",headers:{...h,Prefer:"return=representation"},body:JSON.stringify({team_name:teamName,captain_name:captainName,whatsapp})});
+            if(!saved.ok)return json({ok:false,error:"Gagal menyimpan perubahan data tim."},502);
+          }else{
+            const q=new URL("/rest/v1/offline_registrations",base);q.searchParams.set("select","id,order_id");q.searchParams.set("id","eq."+id);q.searchParams.set("order","created_at.desc");q.searchParams.set("limit","1");
+            const r=await fetch(q,{headers:h});if(!r.ok)return json({ok:false,error:"Gagal memeriksa pendaftaran offline."},502);const reg=(await r.json())[0];if(!reg)return json({ok:false,error:"Pendaftaran tidak ditemukan."},404);
+            const pq=new URL("/rest/v1/offline_payments",base);pq.searchParams.set("select","status");pq.searchParams.set("order_id","eq."+reg.order_id);pq.searchParams.set("access_code_hash","eq."+hash);pq.searchParams.set("limit","1");
+            const pr=await fetch(pq,{headers:h});if(!pr.ok)return json({ok:false,error:"Gagal memeriksa pembayaran offline."},502);const pay=(await pr.json())[0];if(!pay)return json({ok:false,error:"Pesanan tidak cocok dengan kode Guest."},404);
+            if(String(pay.status||"").toLowerCase()!=="pending")return json({ok:false,error:"Data tidak dapat diubah karena pembayaran bukan PENDING."},409);
+            const u=new URL("/rest/v1/offline_registrations",base);u.searchParams.set("order_id","eq."+reg.order_id);u.searchParams.set("status","eq.pending");
+            const saved=await fetch(u,{method:"PATCH",headers:{...h,Prefer:"return=representation"},body:JSON.stringify({team_name:teamName,captain_name:captainName,whatsapp})});
+            if(!saved.ok)return json({ok:false,error:"Gagal menyimpan perubahan data offline."},502);
+          }
+          return json({ok:true,message:"Data pendaftaran berhasil diperbarui."});
+        }catch(e){return json({ok:false,error:String(e?.message||e)},502);}
+      }
+
       if (url.pathname === "/api/member/history" && request.method === "GET") {
         try {
           const base=env.SUPABASE_URL,key=env.SUPABASE_SECRET_KEY,auth=request.headers.get("authorization")||"";
