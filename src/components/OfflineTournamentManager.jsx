@@ -9,8 +9,8 @@ const mutedBtn = {...btn,borderColor:"#39485b",background:"#172333",color:"#c2cf
 
 function blankForm(){return {title:"",description:"",posterUrl:"",eventDate:"",location:"",registrationFee:"",status:"draft",br:false,brSlots:"24",brLink:"",cs:false,csSlots:"16",csMulti:true,csMaxPerTeam:"3",csLink:""};}
 function downloadCsv(rows, filename){
-  const columns=["registration_code","team_name","captain_name","whatsapp","mode","slot_number","fee_amount","status","created_at"];
-  const csv=[columns.join(","),...rows.map(r=>columns.map(k=>'"'+String(k==="team_name"?r.team_name:k==="captain_name"?r.captain_name:k==="whatsapp"?r.whatsapp:r[k]??"").replaceAll('"','""')+'"').join(","))].join("\r\n");
+  const columns=["registration_code","team_name","captain_name","whatsapp","mode","slot_number","fee_amount","status","payment_status","created_at"];
+  const csv=[columns.join(","),...rows.map(r=>columns.map(k=>'"'+String(k==="team_name"?r.team_name:k==="captain_name"?r.captain_name:k==="whatsapp"?r.whatsapp:k==="payment_status"?(r.payment?.status||"") : r[k]??"").replaceAll('"','""')+'"').join(","))].join("\r\n");
   const blob=new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"});
   const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=filename;a.click();URL.revokeObjectURL(url);
 }
