@@ -426,6 +426,39 @@ export default {
         }catch(e){return json({ok:false,error:String(e?.message||e)},502);}
       }
 
+      if (url.pathname === "/api/guest/payment-checkout" && request.method === "POST") {
+        try {
+          const base=env.SUPABASE_URL,key=env.SUPABASE_SECRET_KEY,body=await request.json(),code=String(body.accessCode||"").trim().toUpperCase();
+          if(!base||!key||!env.SWEBE_PAY_API_KEY||!/^[A-F0-9]{18,24}$/.test(code))return json({ok:false,error:"Kode akses Guest atau konfigurasi pembayaran tidak valid."},400);
+          const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(code))),b=>b.toString(16).padStart(2,"0")).join("");
+          const h={apikey:key,authorization:"Bearer "+key,"content-type":"application/json"};
+          if(body.orderId){
+            const orderId=String(body.orderId);if(!/^[0-9a-f-]{36}$/i.test(orderId))return json({ok:false,error:"Kode pesanan tidak valid."},400);
+            const p=new URL("/rest/v1/offline_payments",base);p.searchParams.set("select","order_id,status,access_code_hash,provider_reference,invoice_code,amount,total_amount,qris_payload,expires_at");p.searchParams.set("order_id","eq."+orderId);p.searchParams.set("access_code_hash","eq."+hash);p.searchParams.set("limit","1");
+            const r=await fetch(p,{headers:h});if(!r.ok)return json({ok:false,error:"Gagal memeriksa invoice Tour Offline."},502);const pay=(await r.json())[0];
+            if(!pay)return json({ok:false,error:"Invoice tidak ditemukan untuk kode Guest ini."},404);
+            if(pay.status!=="pending")return json({ok:false,error:pay.status==="paid"?"Pembayaran sudah berhasil.":"Invoice tidak lagi menunggu pembayaran."},409);
+            if(!pay.expires_at||Date.parse(pay.expires_at)<=Date.now())return json({ok:false,error:"Invoice telah kedaluwarsa."},410);
+            if(!pay.qris_payload)return json({ok:false,error:"QRIS invoice belum tersedia. Hubungi Admin."},409);
+            return json({ok:true,type:"offline",invoice:{id:pay.provider_reference,invoice:pay.invoice_code,amount:pay.amount,totalAmount:pay.total_amount,qrisPayload:pay.qris_payload,expiresAt:pay.expires_at}});
+          }
+          const registrationId=String(body.registrationId||"");if(!/^[0-9a-f-]{36}$/i.test(registrationId))return json({ok:false,error:"Kode pendaftaran tidak valid."},400);
+          const q=new URL("/rest/v1/registrations",base);q.searchParams.set("select","id,registration_code,status,session_id,team_id,fee_amount,payment_expires_at,guest_code_hash");q.searchParams.set("id","eq."+registrationId);q.searchParams.set("guest_code_hash","eq."+hash);q.searchParams.set("limit","1");
+          const rr=await fetch(q,{headers:h});if(!rr.ok)return json({ok:false,error:"Gagal memeriksa pendaftaran."},502);const reg=(await rr.json())[0];
+          if(!reg)return json({ok:false,error:"Pendaftaran tidak ditemukan untuk kode Guest ini."},404);
+          if(reg.status!=="pending")return json({ok:false,error:"Pendaftaran tidak lagi menunggu pembayaran."},409);
+          if(!reg.payment_expires_at||Date.parse(reg.payment_expires_at)<=Date.now())return json({ok:false,error:"Invoice telah kedaluwarsa."},410);
+          const tq=new URL("/rest/v1/payment_transactions",base);tq.searchParams.set("select","amount,status,provider,provider_reference");tq.searchParams.set("registration_id","eq."+registrationId);tq.searchParams.set("limit","1");
+          const tr=await fetch(tq,{headers:h});if(!tr.ok)return json({ok:false,error:"Gagal memeriksa transaksi."},502);const tx=(await tr.json())[0];
+          if(!tx||tx.status!=="pending"||tx.provider!=="swebe_pay")return json({ok:false,error:"Transaksi ini tidak tersedia untuk pembayaran QRIS."},409);
+          const teamQ=new URL("/rest/v1/teams",base);teamQ.searchParams.set("select","team_name");teamQ.searchParams.set("id","eq."+reg.team_id);teamQ.searchParams.set("limit","1");const teamR=await fetch(teamQ,{headers:h});const team=(teamR.ok?(await teamR.json())[0]:null);
+          const gateway=await fetch("https://pay.swebe.site/api/v1/payments",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+env.SWEBE_PAY_API_KEY},body:JSON.stringify({amount:Number(tx.amount||reg.fee_amount||5000),description:"FT 5K - "+(team?.team_name||reg.registration_code)+" - "+reg.registration_code,idempotency_key:"ft-swebe-"+registrationId}),signal:AbortSignal.timeout(15000)});
+          const gd=await gateway.json();if(!gateway.ok||!gd.payment||!gd.qris_payload)return json({ok:false,error:gd.error||"Gagal memuat invoice QRIS."},502);
+          if(tx.provider_reference!==gd.payment.id){const patch=new URL("/rest/v1/payment_transactions?registration_id=eq."+registrationId,base);const saved=await fetch(patch,{method:"PATCH",headers:{...h,Prefer:"return=minimal"},body:JSON.stringify({provider_reference:gd.payment.id})});if(!saved.ok)return json({ok:false,error:"Invoice tersedia tetapi gagal ditautkan."},502);}
+          return json({ok:true,type:"scrim",invoice:{id:gd.payment.id,invoice:gd.payment.invoice,amount:gd.payment.amount,uniqueCode:gd.payment.unique_code,totalAmount:gd.payment.total_amount,qrisPayload:gd.qris_payload,expiresAt:gd.payment.expires_at}});
+        }catch(e){return json({ok:false,error:String(e?.message||e)},502);}
+      }
+
       if (url.pathname === "/api/guest/history" && request.method === "POST") {
         try {
           const base=env.SUPABASE_URL,key=env.SUPABASE_SECRET_KEY,body=await request.json();
