@@ -639,6 +639,20 @@ export default {
             if (!r.ok) { const detail = await r.text(); return json({ok:false,error:"Gagal membuat sesi harian (HTTP " + r.status + "): " + detail.slice(0,900),upstreamStatus:r.status},502); }
             return json({ok:true,created:await r.json()});
           }
+          if (url.pathname === "/api/owner/website-settings/reset-data" && request.method === "POST") {
+            if (ctx.staff.role !== "owner") return json({ok:false,error:"Reset data hanya dapat dilakukan Owner."},403);
+            let body={};try{body=await request.json();}catch{return json({ok:false,error:"Konfirmasi reset tidak valid."},400);}
+            if (body.confirmation !== "RESET SWEBE") return json({ok:false,error:"Ketik RESET SWEBE untuk mengonfirmasi."},400);
+            const reset=await fetch(new URL("/rest/v1/rpc/reset_swebe_operational_data",ctx.supabaseUrl),{
+              method:"POST",
+              headers:{apikey:ctx.secretKey,authorization:"Bearer "+ctx.secretKey,"content-type":"application/json"},
+              body:"{}",
+              signal:AbortSignal.timeout(20000)
+            });
+            if(!reset.ok){const detail=await reset.text();return json({ok:false,error:"Reset gagal. Tidak ada konfirmasi penghapusan dari database.",details:detail.slice(0,600),upstreamStatus:reset.status},502);}
+            const counts=await reset.json();
+            return json({ok:true,counts,message:"Data operasional berhasil direset. Event, sesi, akun, pengaturan, dan konfigurasi tetap dipertahankan."});
+          }
           if (url.pathname === "/api/owner/website-settings/config" && request.method === "PUT") {
             if(ctx.staff.role!=="owner")return json({ok:false,error:"Pengaturan website hanya untuk Owner."},403);
             const body=await request.json();
