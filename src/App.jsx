@@ -169,7 +169,7 @@ function AdminChatWidget({url}) {
 
 const DEFAULT_PORTAL_CONFIG = {
   brandName:"SWEBE PORTAL", announcementEnabled:false, announcementTitle:"PENGUMUMAN", announcementText:"",
-  showOffline:true, showScrim:true, showCommunity:true, showShop:true, showAbout:true, showFT5K:false,
+  showOffline:true, showScrim:true, showCommunity:true, showShop:true, showAbout:true,
   communityBoyolaliUrl:"", scrimGroupUrl:"", channelUrl:"", adminChatUrl:"",
   seoTitle:"SWEBE PORTAL | Free Fire Community", seoDescription:"Portal informasi turnamen dan komunitas Free Fire.",
   footerText:"© SWEBE PORTAL · Powered by KFF Boyolali.", maintenanceEnabled:false, maintenanceMessage:"Website sedang dalam pemeliharaan. Silakan kembali beberapa saat lagi."
@@ -212,7 +212,6 @@ function OwnerWebsiteSettings({ownerApi}) {
         {toggle("showCommunity","Tampilkan Kabar Komunitas")}
         {toggle("showShop","Aktifkan SWEBE Shop")}
         {toggle("showAbout","Tampilkan Tentang SWEBE")}
-        {toggle("showFT5K","Tampilkan modul FT 5K","Nonaktif secara default; tidak menghapus data atau sesi FT 5K.")}
       </div>
       <div style={{border:"1px solid #293b50",borderRadius:12,padding:16,background:"#0d1724",display:"grid",gap:14}}>
         <b style={{color:"#edf3f8"}}>Pengumuman beranda</b>
@@ -463,6 +462,7 @@ export default function App() {
       <section className="portal-info section" id="informasi"><div className="container"><div className="section-heading"><div><div className="eyebrow">UPDATE & PENGUMUMAN</div><h2>INFORMASI <span>TERBARU</span></h2><p className="muted">Pilih informasi untuk menuju halaman layanan dan aktivitas komunitas terkait.</p></div></div>
         <div className="portal-info-grid">
           {portalConfig.showOffline && <button className="portal-info-card kff-card" onClick={() => openPanel("offline")}><span className="portal-info-tag">INFO TOUR OFFLINE BOYOLALI</span><strong>KFF <em>BOYOLALI</em></strong><b>Informasi Turnamen Offline</b><p>Jadwal, poster, ketentuan, kuota, dan pendaftaran turnamen offline KFF Boyolali.</p><small>BUKA HALAMAN EVENT KFF BOYOLALI ↗</small></button>}
+          {portalConfig.showShop && <button className="portal-info-card shop-card" onClick={() => openPanel("shop")}><span className="portal-info-tag">MERCHANDISE & KEBUTUHAN GAMING</span><strong>SWEBE <em>SHOP</em></strong><b>Produk & Merchandise</b><p>Jelajahi produk dan kebutuhan komunitas SWEBE.</p><small>JELAJAHI SWEBE SHOP ↗</small></button>}
           {portalConfig.showScrim && <div className="portal-info-card scrim-card"><span className="portal-info-tag">RUANG LATIHAN KOMUNITAS</span><strong>SCRIM <em>ARENA</em></strong><b>Scrim by SWEBE</b><p>Tempat latihan tim, mengasah strategi, mencari lawan tanding, dan membangun chemistry sebelum kompetisi.</p><small>COMING SOON</small></div>}
           {portalConfig.showCommunity && <button className="portal-info-card community-card" onClick={() => openPanel("komunitas")}><span className="portal-info-tag">KABAR & AKTIVITAS</span><strong>KABAR <em>KOMUNITAS</em></strong><b>Aktivitas Komunitas</b><p>Ikuti kabar terbaru, kegiatan anggota, dokumentasi keseruan, dan cerita dari komunitas Free Fire.</p><small>JELAJAHI KOMUNITAS ↗</small></button>}
         </div>
