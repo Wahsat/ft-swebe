@@ -425,7 +425,7 @@ export default {
             const payRes = await fetch(payUrl, { headers, signal: AbortSignal.timeout(8000) });
             if (!payRes.ok) throw new Error("Gagal membaca pemasukan");
             const payments = await payRes.json();
-            const offlinePayUrl=new URL("/rest/v1/offline_payments",ctx.supabaseUrl);offlinePayUrl.searchParams.set("select","amount,total_amount");offlinePayUrl.searchParams.set("status","eq.paid");const offlinePayRes=await fetch(offlinePayUrl,{headers,signal:AbortSignal.timeout(8000)});if(!offlinePayRes.ok)throw new Error("Gagal membaca pemasukan Tour Offline");const offlinePayments=await offlinePayRes.json();const offlineRevenue=offlinePayments.reduce((sum,p)=>sum+Number(p.total_amount||p.amount||0),0);const auditUrl = new URL("/rest/v1/audit_logs", ctx.supabaseUrl);
+            const offlinePayUrl=new URL("/rest/v1/offline_payments",ctx.supabaseUrl);offlinePayUrl.searchParams.set("select","amount");offlinePayUrl.searchParams.set("status","eq.paid");const offlinePayRes=await fetch(offlinePayUrl,{headers,signal:AbortSignal.timeout(8000)});if(!offlinePayRes.ok)throw new Error("Gagal membaca pemasukan Tour Offline");const offlinePayments=await offlinePayRes.json();const offlineRevenue=offlinePayments.reduce((sum,p)=>sum+Number(p.total_amount||p.amount||0),0);const auditUrl = new URL("/rest/v1/audit_logs", ctx.supabaseUrl);
             auditUrl.searchParams.set("select","id,action,target_type,created_at");
             auditUrl.searchParams.set("order","created_at.desc");
             auditUrl.searchParams.set("limit","6");
