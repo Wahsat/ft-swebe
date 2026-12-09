@@ -3,9 +3,9 @@ import React, { useState } from "react";
 const panel={background:"#101b27",border:"1px solid #293b50",borderRadius:14,padding:16,color:"#edf4fb",marginBottom:12};
 const muted={color:"#9aabbd",fontSize:13};
 const money=n=>"Rp"+Number(n||0).toLocaleString("id-ID");
-export default function GuestDashboard({onClose}){
+export default function GuestDashboard({onClose,onAuthenticated}){
  const [code,setCode]=useState(""),[data,setData]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState("");
- const login=async e=>{e.preventDefault();setBusy(true);setError("");try{const r=await fetch("/api/guest/history",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({accessCode:code.trim()})});const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error||"Gagal masuk ke Dashboard Guest.");setData(d);}catch(e){setError(e.message);}finally{setBusy(false);}};
+ const login=async e=>{e.preventDefault();setBusy(true);setError("");try{const r=await fetch("/api/guest/history",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({accessCode:code.trim()})});const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error||"Gagal masuk ke Dashboard Guest.");setData(d);onAuthenticated?.(code.trim().toUpperCase());}catch(e){setError(e.message);}finally{setBusy(false);}};
  const status=s=>String(s||"pending").toUpperCase();
  return <div className="modal-backdrop" onClick={onClose}><section className="modal" style={{width:"min(760px,calc(100vw - 24px))",maxHeight:"88vh",overflowY:"auto"}} onClick={e=>e.stopPropagation()}>
   <button className="modal-close" onClick={onClose}>×</button>
