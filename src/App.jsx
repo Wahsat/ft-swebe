@@ -178,10 +178,10 @@ const DEFAULT_PORTAL_CONFIG = {
 function OwnerWebsiteSettings({ownerApi}) {
   const [layout,setLayout]=useState({desktop:3,mobile:3});
   const [config,setConfig]=useState(DEFAULT_PORTAL_CONFIG);
-  const [busy,setBusy]=useState(false),[configBusy,setConfigBusy]=useState(false),[message,setMessage]=useState(""),[schemaReady,setSchemaReady]=useState(false);
+  const [busy,setBusy]=useState(false),[configBusy,setConfigBusy]=useState(false),[message,setMessage]=useState(""),[schemaReady,setSchemaReady]=useState(false);\n  const [resetText,setResetText]=useState(""),[resetBusy,setResetBusy]=useState(false),[resetResult,setResetResult]=useState(null);
   useEffect(()=>{ownerApi("/api/owner/website-settings").then(r=>{setLayout(r.layout||{desktop:3,mobile:3});setConfig({...DEFAULT_PORTAL_CONFIG,...(r.config||{})});setSchemaReady(r.settingsSchemaReady!==false);if(r.settingsSchemaReady===false)setMessage("Migrasi database belum tersedia.");}).catch(e=>setMessage(e.message));},[]);
   const saveLayout=async()=>{setBusy(true);setMessage("");try{const r=await ownerApi("/api/owner/website-settings",{method:"PUT",body:JSON.stringify({desktop:layout.desktop,mobile:layout.mobile})});setLayout(r.layout);setMessage("Pengaturan kolom berhasil disimpan.");}catch(e){setMessage(e.message);}finally{setBusy(false);}};
-  const saveConfig=async()=>{setConfigBusy(true);setMessage("");try{const r=await ownerApi("/api/owner/website-settings/config",{method:"PUT",body:JSON.stringify(config)});setConfig({...DEFAULT_PORTAL_CONFIG,...r.config});setMessage("Pengaturan website berhasil disimpan.");}catch(e){setMessage(e.message);}finally{setConfigBusy(false);}};
+  const saveConfig=async()=>{setConfigBusy(true);setMessage("");try{const r=await ownerApi("/api/owner/website-settings/config",{method:"PUT",body:JSON.stringify(config)});setConfig({...DEFAULT_PORTAL_CONFIG,...r.config});setMessage("Pengaturan website berhasil disimpan.");}catch(e){setMessage(e.message);}finally{setConfigBusy(false);}};\n  const resetOperationalData=async()=>{if(resetText!=="RESET SWEBE")return;setResetBusy(true);setResetResult(null);setMessage("");try{const r=await ownerApi("/api/owner/website-settings/reset-data",{method:"POST",body:JSON.stringify({confirmation:resetText})});setResetResult(r.counts);setResetText("");setMessage("Reset berhasil. Data operasional sekarang dimulai dari 0.");}catch(e){setMessage(e.message);}finally{setResetBusy(false);}};
   const selectStyle={padding:12,borderRadius:8,border:"1px solid #30445b",background:"#0d1724",color:"#edf4fb",minWidth:150,width:"100%"};
   const inputStyle={...selectStyle,boxSizing:"border-box"};
   const fieldStyle={display:"grid",gap:7,color:"#c6d3df",fontSize:11,fontWeight:800};
@@ -231,6 +231,12 @@ function OwnerWebsiteSettings({ownerApi}) {
         {field("footerText","TEKS FOOTER")}
         {toggle("maintenanceEnabled","Aktifkan mode maintenance","Pengunjung melihat pesan maintenance. Panel pengelola tetap dapat diakses.")}
         {field("maintenanceMessage","PESAN MAINTENANCE","Website sedang diperbarui...",true)}
+      </div>
+      <div style={{border:"1px solid #754b45",borderRadius:12,padding:16,background:"rgba(70,28,28,.18)",display:"grid",gap:12}}>
+        <div><b style={{color:"#ffd5ca"}}>Reset data operasional</b><p style={{color:"#b99b96",fontSize:11,lineHeight:1.7,margin:"6px 0 0"}}>Khusus Owner. Menghapus riwayat pembayaran SWEBE PAY dan Tour Offline beserta data pendaftaran Scrim dan Tour Offline. Event, jadwal sesi, poster, akun, pengaturan website, serta konfigurasi QRIS tetap dipertahankan.</p></div>
+        <label style={fieldStyle}>KETIK RESET SWEBE UNTUK MELANJUTKAN<input style={inputStyle} value={resetText} onChange={e=>setResetText(e.target.value)} placeholder="RESET SWEBE" autoComplete="off"/></label>
+        <button type="button" className="admin-submit" style={{background:"#8d3434",borderColor:"#a94c4c"}} disabled={resetBusy||resetText!=="RESET SWEBE"} onClick={resetOperationalData}>{resetBusy?"MEReset DATA...":"RESET PEMBAYARAN & PENDAFTARAN"}</button>
+        {resetResult&&<p style={{color:"#9fe3c2",fontSize:11,lineHeight:1.7}}>Berhasil direset: {resetResult.payment_transactions||0} pembayaran Scrim, {resetResult.offline_payments||0} pembayaran Tour Offline, {resetResult.registrations||0} pendaftaran Scrim, {resetResult.offline_registrations||0} pendaftaran Tour Offline.</p>}
       </div>
       <button type="button" className="admin-submit" disabled={configBusy||!schemaReady} onClick={saveConfig}>{configBusy?"MENYIMPAN...":"SIMPAN SEMUA PENGATURAN WEBSITE"}</button>
       {message&&<p className="form-note" role="status">{message}</p>}
