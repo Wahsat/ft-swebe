@@ -250,7 +250,7 @@ function OwnerDashboard({ role, displayName, email, onSignOut }) {
   const items = role === "owner" ? ownerItems : ownerItems.filter(([key]) => adminKeys.has(key));
   const [active, setActive] = useState("overview");
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [dashboardStats, setDashboardStats] = useState(null);
+  const [dashboardStats, setDashboardStats] = useState(null);\n  const [revenuePeriod, setRevenuePeriod] = useState("daily");
   const [sessionRows, setSessionRows] = useState([]);
   const [participantRows, setParticipantRows] = useState([]);
   const [paymentRows, setPaymentRows] = useState([]);
@@ -273,7 +273,7 @@ function OwnerDashboard({ role, displayName, email, onSignOut }) {
     let alive = true;
     setModuleMessage("");
     if (active === "overview") {
-      ownerApi("/api/owner/overview").then(r => { if (alive) setDashboardStats(r); }).catch(e => { if (alive) setModuleMessage(e.message); });
+      ownerApi("/api/owner/overview?period="+revenuePeriod).then(r => { if (alive) setDashboardStats(r); }).catch(e => { if (alive) setModuleMessage(e.message); });
     }
     if (active === "participants") {
       setModuleBusy(true);
@@ -296,7 +296,7 @@ function OwnerDashboard({ role, displayName, email, onSignOut }) {
       ownerApi("/api/owner/admins").then(r => { if (alive) setAdminRows(r.admins || []); }).catch(e => { if (alive) setModuleMessage(e.message); }).finally(() => { if (alive) setModuleBusy(false); });
     }
     return () => { alive = false; };
-  }, [active]);
+  }, [active, revenuePeriod]);
   const changeSessionMode = async (sessionId, mode) => {
     setModuleBusy(true); setModuleMessage("");
     try { await ownerApi("/api/owner/session-mode",{method:"POST",body:JSON.stringify({sessionId,mode})}); const r=await ownerApi("/api/owner/sessions"); setSessionRows(r.sessions||[]); setModuleMessage("Mode sesi berhasil diperbarui."); }
@@ -350,30 +350,38 @@ function OwnerDashboard({ role, displayName, email, onSignOut }) {
         {active === "overview" ? <>
           <div className="owner-welcome"><div><span>WELCOME BACK</span><h2>{displayName || "Pengelola"} 👋</h2><p>Pantau ringkasan FT SWEBE dan Tour Offline dalam satu tempat.</p></div><div className="owner-welcome-mark">FT<span>SWEBE</span></div></div>
           <div className="owner-section-title"><div><h2>Ringkasan utama</h2><p>Statistik operasional turnamen</p></div><span className="owner-data-tag">DATA OPERASIONAL</span></div>
-          <div className="owner-stat-grid">
-            <article className="owner-stat-card"><span className="owner-stat-icon green">♙</span><small>TOTAL PENDAFTARAN</small><b>{dashboardStats ? dashboardStats.stats.participants : "…"}</b><em>Peserta terdaftar</em></article>
-            <article className="owner-stat-card"><span className="owner-stat-icon blue">◷</span><small>SESI AKTIF</small><b>{dashboardStats ? dashboardStats.stats.activeSessions : "…"}</b><em>Sesi berstatus open</em></article>
-            <article className="owner-stat-card"><span className="owner-stat-icon purple">↗</span><small>PEMBAYARAN LUNAS</small><b>{dashboardStats ? dashboardStats.stats.paidPayments : "…"}</b><em>Transaksi berstatus paid</em></article>
-            <article className="owner-stat-card"><span className="owner-stat-icon gold">Rp</span><small>TOTAL PEMASUKAN</small><b>{dashboardStats ? "Rp"+Number(dashboardStats.stats.revenue).toLocaleString("id-ID") : "…"}</b><em>Scrim + Tour Offline · lunas</em></article>
-            <article className="owner-stat-card"><span className="owner-stat-icon green">Rp</span><small>PEMASUKAN TOUR OFFLINE</small><b>{dashboardStats ? "Rp"+Number(dashboardStats.stats.offlineRevenue||0).toLocaleString("id-ID") : "…"}</b><em>{dashboardStats?.stats.offlinePaidPayments??"…"} transaksi lunas</em>
-            <article className="owner-stat-card"><span className="owner-stat-icon purple">S</span><small>PEMASUKAN SCRIM</small><b>{dashboardStats ? "Rp"+Number(dashboardStats.stats.scrimRevenue||0).toLocaleString("id-ID") : "…"}</b><em>Transaksi Scrim lunas</em></article>
-            <article className="owner-stat-card"><span className="owner-stat-icon blue">⚑</span><small>EVENT OFFLINE BERJALAN</small><b>{dashboardStats?.stats.runningOfflineEvents??"…"}</b><em>Event berstatus open</em></article>
-            <article className="owner-stat-card"><span className="owner-stat-icon gold">✓</span><small>EVENT OFFLINE DITUTUP</small><b>{dashboardStats?.stats.closedOfflineEvents??"…"}</b><em>Closed / completed</em></article>
-            <article className="owner-stat-card"><span className="owner-stat-icon green">♙</span><small>PENDAFTAR TOUR OFFLINE</small><b>{dashboardStats?.stats.offlineRegistrations??"…"}</b><em>Total data pendaftaran offline</em></article></article>
-          </div>
-          {dashboardStats?.monthlyRevenue && <section className="owner-panel" style={{marginTop:16,padding:18}}>
-            <div className="owner-panel-heading"><div><h3>Laporan pemasukan 6 bulan</h3><p>Perbandingan pemasukan Scrim dan Tour Offline · transaksi lunas</p></div><span className="owner-data-tag">6 BULAN</span></div>
-            <div style={{display:"flex",alignItems:"stretch",gap:12,height:190,padding:"18px 4px 0",overflowX:"auto"}}>
-              {dashboardStats.monthlyRevenue.map(row=>{const max=Math.max(1,...dashboardStats.monthlyRevenue.map(x=>x.total));const scrimPct=Math.max(2,row.scrim/max*100);const offlinePct=Math.max(2,row.offline/max*100);return <div key={row.month} style={{minWidth:54,flex:"1 0 54px",display:"flex",flexDirection:"column",justifyContent:"flex-end",alignItems:"center",gap:7}}>
-                <small style={{fontSize:9,color:"#9aacc0",whiteSpace:"nowrap"}}>{"Rp"+Number(row.total).toLocaleString("id-ID")}</small>
-                <div style={{height:125,width:"100%",display:"flex",alignItems:"flex-end",justifyContent:"center",gap:4,borderBottom:"1px solid #304257"}}>
-                  <div title={"Scrim: Rp"+Number(row.scrim).toLocaleString("id-ID")} style={{width:13,height:scrimPct+"%",minHeight:2,background:"#39d9a2",borderRadius:"4px 4px 0 0"}}/>
-                  <div title={"Tour Offline: Rp"+Number(row.offline).toLocaleString("id-ID")} style={{width:13,height:offlinePct+"%",minHeight:2,background:"#579be8",borderRadius:"4px 4px 0 0"}}/>
-                </div><small style={{fontSize:10,color:"#a9b8c9"}}>{new Intl.DateTimeFormat("id-ID",{month:"short",timeZone:"UTC"}).format(new Date(row.month+"-01T00:00:00Z"))}</small>
-              </div>;})}
+          <section className="owner-kpi-grid">
+            <article className="owner-kpi-card"><span className="owner-kpi-icon green">♙</span><div><small>TOTAL PENDAFTARAN</small><strong>{dashboardStats ? Number(dashboardStats.stats.participants).toLocaleString("id-ID") : "—"}</strong><em>Peserta Scrim terdaftar</em></div></article>
+            <article className="owner-kpi-card"><span className="owner-kpi-icon blue">◷</span><div><small>SESI SCRIM AKTIF</small><strong>{dashboardStats ? Number(dashboardStats.stats.activeSessions).toLocaleString("id-ID") : "—"}</strong><em>Sesi berstatus open</em></div></article>
+            <article className="owner-kpi-card"><span className="owner-kpi-icon purple">✓</span><div><small>TRANSAKSI LUNAS</small><strong>{dashboardStats ? Number(dashboardStats.stats.paidPayments + dashboardStats.stats.offlinePaidPayments).toLocaleString("id-ID") : "—"}</strong><em>Scrim dan Tour Offline</em></div></article>
+            <article className="owner-kpi-card kpi-revenue"><span className="owner-kpi-icon gold">Rp</span><div><small>TOTAL PEMASUKAN</small><strong>{dashboardStats ? "Rp"+Number(dashboardStats.stats.revenue).toLocaleString("id-ID") : "—"}</strong><em>Akumulasi transaksi lunas</em></div></article>
+          </section>
+          <section className="owner-revenue-panel">
+            <div className="owner-revenue-head"><div><span className="eyebrow">LAPORAN KEUANGAN</span><h2>Analisis Pemasukan</h2><p>Pantau pendapatan Scrim dan Tour Offline dalam satu grafik.</p></div>
+              <div className="owner-period-switch" role="group" aria-label="Periode pemasukan">
+                <button className={revenuePeriod==="daily"?"active":""} onClick={()=>setRevenuePeriod("daily")}>Harian</button>
+                <button className={revenuePeriod==="weekly"?"active":""} onClick={()=>setRevenuePeriod("weekly")}>Mingguan</button>
+                <button className={revenuePeriod==="monthly"?"active":""} onClick={()=>setRevenuePeriod("monthly")}>Bulanan</button>
+              </div>
             </div>
-            <div style={{display:"flex",gap:16,flexWrap:"wrap",fontSize:10,color:"#9aacc0",marginTop:12}}><span>🟢 Scrim</span><span>🔵 Tour Offline</span></div>
-          </section>}
+            <div className="owner-revenue-total"><div><small>TOTAL PERIODE</small><strong>{dashboardStats?.revenueSummary ? "Rp"+Number(dashboardStats.revenueSummary.total).toLocaleString("id-ID") : "—"}</strong></div><div><small>SCRIM</small><b>{dashboardStats?.revenueSummary ? "Rp"+Number(dashboardStats.revenueSummary.scrim).toLocaleString("id-ID") : "—"}</b></div><div><small>TOUR OFFLINE</small><b>{dashboardStats?.revenueSummary ? "Rp"+Number(dashboardStats.revenueSummary.offline).toLocaleString("id-ID") : "—"}</b></div></div>
+            <div className="owner-revenue-chart">
+              {(dashboardStats?.revenueSeries||[]).map((row,index)=>{const max=Math.max(1,...(dashboardStats?.revenueSeries||[]).map(x=>x.total));const height=Math.max(3,row.total/max*100);return <div className="owner-revenue-column" key={row.key||index} title={row.label+": Rp"+Number(row.total).toLocaleString("id-ID")}>
+                <div className="owner-revenue-value">{row.total>0?"Rp"+Number(row.total).toLocaleString("id-ID"):""}</div>
+                <div className="owner-revenue-bars"><i className="scrim" style={{height:(row.scrim/max*100)+"%"}}/><i className="offline" style={{height:(row.offline/max*100)+"%"}}/></div>
+                <span>{row.label}</span>
+              </div>;})}
+              {!dashboardStats?.revenueSeries?.length&&<div className="owner-chart-empty">Belum ada transaksi lunas pada periode ini.</div>}
+            </div>
+            <div className="owner-chart-legend"><span><i className="scrim"/> Scrim</span><span><i className="offline"/> Tour Offline</span><small>{revenuePeriod==="daily"?"14 hari terakhir":revenuePeriod==="weekly"?"8 minggu terakhir":"12 bulan terakhir"}</small></div>
+          </section>
+          <section className="owner-secondary-grid">
+            <article className="owner-secondary-card"><div className="owner-secondary-icon green">Rp</div><div><small>PEMASUKAN SCRIM</small><strong>{dashboardStats ? "Rp"+Number(dashboardStats.stats.scrimRevenue||0).toLocaleString("id-ID") : "—"}</strong><em>Seluruh transaksi lunas</em></div></article>
+            <article className="owner-secondary-card"><div className="owner-secondary-icon blue">Rp</div><div><small>PEMASUKAN TOUR OFFLINE</small><strong>{dashboardStats ? "Rp"+Number(dashboardStats.stats.offlineRevenue||0).toLocaleString("id-ID") : "—"}</strong><em>{dashboardStats?.stats.offlinePaidPayments??"—"} transaksi lunas</em></div></article>
+            <article className="owner-secondary-card"><div className="owner-secondary-icon purple">⚑</div><div><small>EVENT SEDANG BERJALAN</small><strong>{dashboardStats?.stats.runningOfflineEvents??"—"}</strong><em>Event offline berstatus open</em></div></article>
+            <article className="owner-secondary-card"><div className="owner-secondary-icon gold">✓</div><div><small>EVENT DITUTUP</small><strong>{dashboardStats?.stats.closedOfflineEvents??"—"}</strong><em>Data tetap tersimpan</em></div></article>
+            <article className="owner-secondary-card"><div className="owner-secondary-icon green">♙</div><div><small>PENDAFTAR TOUR OFFLINE</small><strong>{dashboardStats?.stats.offlineRegistrations??"—"}</strong><em>Total data pendaftaran</em></div></article>
+          </section>
           {moduleMessage && <p className="form-note" role="status">{moduleMessage}</p>}
           <div className="owner-overview-grid">
             <section className="owner-panel"><div className="owner-panel-heading"><div><h3>Aktivitas terbaru</h3><p>Catatan kegiatan sistem</p></div><span>LIVE</span></div><div className="owner-empty"><span>▤</span><b>Belum ada aktivitas untuk ditampilkan</b><p>Aktivitas pendaftaran, pembayaran, dan perubahan sesi akan muncul di sini.</p></div></section>
