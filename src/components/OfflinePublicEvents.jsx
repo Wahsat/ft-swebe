@@ -7,7 +7,7 @@ const box={background:"#0d1724",border:"1px solid #293b50",borderRadius:13,paddi
 const input={width:"100%",boxSizing:"border-box",padding:11,border:"1px solid #30445b",borderRadius:8,background:"#09131f",color:"#edf4fb"};
 const primary={padding:"11px 16px",border:0,borderRadius:8,background:"#28d99d",color:"#062017",fontWeight:900,cursor:"pointer"};
 const outline={...primary,background:"#172536",color:"#cbd8e5",border:"1px solid #33485e"};
-export default function OfflinePublicEvents(){
+export default function OfflinePublicEvents({guestAccessCode=""}){
  const [events,setEvents]=useState([]),[loading,setLoading]=useState(true),[error,setError]=useState("");
  const [layout,setLayout]=useState({desktop:3,mobile:3});
  const [selected,setSelected]=useState(null),[mode,setMode]=useState(null),[team,setTeam]=useState(""),[captain,setCaptain]=useState(""),[wa,setWa]=useState(""),[slots,setSlots]=useState(1);
@@ -21,7 +21,7 @@ export default function OfflinePublicEvents(){
   useEffect(()=>{if(!invoice?.expiresAt||paid){setSecondsLeft(null);return;}const update=()=>setSecondsLeft(Math.max(0,Math.ceil((new Date(invoice.expiresAt).getTime()-Date.now())/1000)));update();const timer=setInterval(update,1000);return()=>clearInterval(timer);},[invoice?.expiresAt,paid]);
   const countdown=secondsLeft===null?null:`${String(Math.floor(secondsLeft/60)).padStart(2,"0")}:${String(secondsLeft%60).padStart(2,"0")}`;
  const begin=(event,m)=>{setSelected(event);setMode(m);setSlots(1);setMessage("");setOrder(null);setPaid(false);setGroup(null);};
- const submit=async e=>{e.preventDefault();setBusy(true);setMessage("");try{const auth=await supabase.auth.getSession();const r=await fetch("/api/public/offline/register",{method:"POST",headers:{"content-type":"application/json",...(auth.data.session?{authorization:"Bearer "+auth.data.session.access_token}:{})},body:JSON.stringify({eventId:selected.id,modeId:mode.id,teamName:team,captainName:captain,whatsapp:wa,slots:Number(slots)})});const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error||"Pendaftaran gagal.");setOrder(d.order);setInvoice(d.invoice);}catch(e){setMessage(e.message);}finally{setBusy(false);}};
+ const submit=async e=>{e.preventDefault();setBusy(true);setMessage("");try{const auth=await supabase.auth.getSession();const r=await fetch("/api/public/offline/register",{method:"POST",headers:{"content-type":"application/json",...(auth.data.session?{authorization:"Bearer "+auth.data.session.access_token}:{})},body:JSON.stringify({eventId:selected.id,modeId:mode.id,teamName:team,captainName:captain,whatsapp:wa,slots:Number(slots),...(guestAccessCode?{guestAccessCode}:{})})});const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error||"Pendaftaran gagal.");setOrder(d.order);setInvoice(d.invoice);}catch(e){setMessage(e.message);}finally{setBusy(false);}};
  const close=()=>{setSelected(null);setMode(null);setOrder(null);setInvoice(null);setPaid(false);setMessage("");};
  const dateLabel=d=>{if(!d)return "Tanggal menyusul";const raw=String(d);const parsed=/^\\d{4}-\\d{2}-\\d{2}$/.test(raw)?new Date(raw+"T12:00:00+07:00"):new Date(raw);return Number.isNaN(parsed.getTime())?"Tanggal belum valid":parsed.toLocaleDateString("id-ID",{timeZone:"Asia/Jakarta",day:"numeric",month:"long",year:"numeric"});};
  return <section className="portal-extra section" id="offline"><div className="container">
