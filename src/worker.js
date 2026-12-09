@@ -380,7 +380,7 @@ export default {
           const h={apikey:key,authorization:"Bearer "+key,"content-type":"application/json"};
           const q=new URL("/rest/v1/registrations",base);q.searchParams.set("select","id,registration_code,status,created_at,session_id,team_id,user_id");q.searchParams.set("user_id","eq."+user.id);q.searchParams.set("order","created_at.desc");q.searchParams.set("limit","100");
           const [rr,sr]=await Promise.all([fetch(q,{headers:h}),fetch(new URL("/rest/v1/sessions?select=id,session_name,operational_date,starts_at&limit=500",base),{headers:h})]);
-          if(!rr.ok||!sr.ok)return json({ok:false,error:"Gagal memuat riwayat FT 5K."},502);
+          if(!rr.ok||!sr.ok)return json({ok:false,error:"Gagal memuat riwayat Scrim Online."},502);
           const registrations=await rr.json(),sessions=await sr.json(),sessionMap=Object.fromEntries(sessions.map(x=>[x.id,x]));
           const ids=registrations.map(x=>x.id);let payments=[];
           if(ids.length){const p=new URL("/rest/v1/payment_transactions",base);p.searchParams.set("select","registration_id,amount,status,paid_at,created_at");p.searchParams.set("registration_id","in.("+ids.join(",")+")");const pr=await fetch(p,{headers:h});if(pr.ok)payments=await pr.json();}
@@ -393,7 +393,26 @@ export default {
           if(modeIds.length){const u=new URL("/rest/v1/offline_event_modes",base);u.searchParams.set("select","id,mode");u.searchParams.set("id","in.("+modeIds.join(",")+")");const r=await fetch(u,{headers:h});if(r.ok)modes=await r.json();}
           if(orderIds.length){const u=new URL("/rest/v1/offline_payments",base);u.searchParams.set("select","order_id,status,total_amount,paid_at,created_at");u.searchParams.set("order_id","in.("+orderIds.join(",")+")");const r=await fetch(u,{headers:h});if(r.ok)offlinePayments=await r.json();}
           const eventMap=Object.fromEntries(events.map(x=>[x.id,x])),modeMap=Object.fromEntries(modes.map(x=>[x.id,x.mode])),offlinePayMap=Object.fromEntries(offlinePayments.map(x=>[x.order_id,x]));
-          return json({ok:true,profile:{id:user.id,email:user.email,fullName:user.user_metadata?.full_name||"",whatsapp:user.user_metadata?.whatsapp||"",emailVerifiedAt:user.email_confirmed_at,createdAt:user.created_at},ft5k:registrations.map(x=>({...x,session:sessionMap[x.session_id]||null,payment:payMap[x.id]||null})),offline:offline.map(x=>({...x,event:eventMap[x.event_id]||null,mode:modeMap[x.event_mode_id]||null,payment:offlinePayMap[x.order_id]||null}))});
+          return json({ok:true,profile:{id:user.id,email:user.email,fullName:user.user_metadata?.full_name||"",whatsapp:user.user_metadata?.whatsapp||"",emailVerifiedAt:user.email_confirmed_at,createdAt:user.created_at},scrimOnline:registrations.map(x=>({...x,session:sessionMap[x.session_id]||null,payment:payMap[x.id]||null})),offline:offline.map(x=>({...x,event:eventMap[x.event_id]||null,mode:modeMap[x.event_mode_id]||null,payment:offlinePayMap[x.order_id]||null}))});
+        }catch(e){return json({ok:false,error:String(e?.message||e)},502);}
+      }
+
+      if (url.pathname === "/api/member/profile" && request.method === "PATCH") {
+        try {
+          const base=env.SUPABASE_URL,key=env.SUPABASE_SECRET_KEY,auth=request.headers.get("authorization")||"";
+          if(!base||!key||!auth.startsWith("Bearer "))return json({ok:false,error:"Silakan masuk sebagai Member."},401);
+          const userResponse=await fetch(new URL("/auth/v1/user",base),{headers:{apikey:key,authorization:auth},signal:AbortSignal.timeout(8000)});
+          if(!userResponse.ok)return json({ok:false,error:"Sesi login tidak valid."},401);
+          const user=await userResponse.json();
+          if(!user.email_confirmed_at)return json({ok:false,error:"Email belum diverifikasi."},403);
+          if(user.banned_until&&Date.parse(user.banned_until)>Date.now())return json({ok:false,error:"Akun dinonaktifkan."},403);
+          const body=await request.json(),fullName=String(body.fullName||"").trim(),whatsapp=String(body.whatsapp||"").trim();
+          if(fullName.length<2||fullName.length>80)return json({ok:false,error:"Nama harus 2–80 karakter."},400);
+          if(whatsapp.length>20|| (whatsapp&&!/^[+0-9\\s().-]{8,20}$/.test(whatsapp)))return json({ok:false,error:"Nomor WhatsApp tidak valid."},400);
+          const update=await fetch(new URL("/auth/v1/user",base),{method:"PUT",headers:{apikey:key,authorization:auth,"content-type":"application/json"},body:JSON.stringify({data:{...(user.user_metadata||{}),full_name:fullName,whatsapp}}),signal:AbortSignal.timeout(8000)});
+          if(!update.ok)return json({ok:false,error:"Gagal menyimpan profil Member: "+(await update.text()).slice(0,250)},502);
+          const updated=await update.json();
+          return json({ok:true,profile:{id:user.id,email:user.email,fullName:updated.user_metadata?.full_name||fullName,whatsapp:updated.user_metadata?.whatsapp||whatsapp}});
         }catch(e){return json({ok:false,error:String(e?.message||e)},502);}
       }
 
