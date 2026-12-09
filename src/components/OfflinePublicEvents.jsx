@@ -51,7 +51,22 @@ export default function OfflinePublicEvents(){
 .offline-event-card-body{padding:7px!important}
 .offline-event-modes>div>div{font-size:9px!important}
 .offline-event-modes button{font-size:9px!important}
-}`}</style>
+@media(max-width:650px){
+.offline-payment-overlay{place-items:start center!important;padding:6px!important;box-sizing:border-box}
+.offline-payment-dialog{width:100%!important;max-height:calc(100dvh - 12px)!important;padding:10px!important;border-radius:10px!important;box-sizing:border-box}
+.offline-payment-dialog>div[style*="text-align: center"]{gap:7px!important;margin-top:8px!important}
+.offline-payment-dialog h3{font-size:17px!important;line-height:1.2!important;margin:2px 0!important}
+.offline-payment-dialog p{margin:3px 0!important;font-size:11px!important;line-height:1.4!important}
+.offline-payment-dialog svg{width:min(48vw,176px)!important;height:auto!important;display:block}
+.offline-payment-dialog div[role="note"]{padding:8px 9px!important;font-size:10px!important;line-height:1.4!important}
+.offline-payment-dialog div[role="note"] b{margin-bottom:2px!important}
+.offline-payment-dialog strong[role="timer"]{font-size:22px!important}
+.offline-payment-dialog button{padding:9px 11px!important;font-size:12px!important}
+.offline-payment-dialog div[style*="Kode akses Guest"]{padding:7px 9px!important;font-size:10px!important;line-height:1.35!important;overflow-wrap:anywhere}
+.offline-payment-dialog div[style*="Daftar slot tim"]{padding:8px 9px!important;font-size:11px!important}
+.offline-payment-dialog div[style*="Daftar slot tim"] p{margin:3px 0!important;font-size:10px!important}
+}
+@media(max-width:380px){.offline-payment-dialog svg{width:min(45vw,158px)!important}.offline-payment-dialog{padding:8px!important}}}`}</style>
   <div className="offline-event-grid">
    {events.map(event=><article key={event.id} className="offline-event-card" style={{...box,overflow:"hidden",padding:0}}>
     <div style={{padding:"11px 15px",background:"#0a1824",borderBottom:"1px solid #263c4d",color:"#42dfad",fontSize:10,fontWeight:900,letterSpacing:1.2}}>
@@ -75,7 +90,7 @@ export default function OfflinePublicEvents(){
   </article>)}
   </div>
   {posterPreview&&<div role="dialog" aria-modal="true" aria-label={"Preview poster "+posterPreview.title} onClick={()=>setPosterPreview(null)} onKeyDown={e=>{if(e.key==="Escape")setPosterPreview(null);}} style={{position:"fixed",inset:0,zIndex:3000,background:"rgba(0,0,0,.92)",display:"flex",alignItems:"center",justifyContent:"center",padding:16,cursor:"zoom-out"}}><button type="button" onClick={()=>setPosterPreview(null)} aria-label="Tutup preview poster" style={{position:"fixed",top:16,right:16,zIndex:1,border:"1px solid #526176",borderRadius:9,padding:"10px 14px",background:"#172536",color:"#fff",fontWeight:800,cursor:"pointer"}}>✕ Tutup</button><img src={posterPreview.url} alt={"Poster "+posterPreview.title} onClick={e=>e.stopPropagation()} style={{display:"block",maxWidth:"min(100%,900px)",maxHeight:"88vh",width:"auto",height:"auto",objectFit:"contain",borderRadius:10,boxShadow:"0 12px 50px rgba(0,0,0,.5)",cursor:"default"}}/></div>}
-  {selected&&<div role="dialog" aria-modal="true" style={{position:"fixed",inset:0,zIndex:2000,background:"rgba(2,8,15,.82)",display:"grid",placeItems:"center",padding:14,overflowY:"auto"}}><div style={{...box,width:"min(520px,100%)",maxHeight:"92vh",overflowY:"auto"}}>
+  {selected&&<div className="offline-payment-overlay" role="dialog" aria-modal="true" style={{position:"fixed",inset:0,zIndex:2000,background:"rgba(2,8,15,.82)",display:"grid",placeItems:"center",padding:14,overflowY:"auto"}}><div className="offline-payment-dialog" style={{...box,width:"min(520px,100%)",maxHeight:"92vh",overflowY:"auto"}}>
    <div style={{display:"flex",justifyContent:"space-between",gap:12,alignItems:"center"}}><div><small className="eyebrow">PENDAFTARAN TOUR OFFLINE</small><h3 style={{margin:"6px 0"}}>{selected.title}</h3></div><button style={outline} onClick={close}>Tutup</button></div>
    {!order?<form onSubmit={submit} style={{display:"grid",gap:12,marginTop:16}}><div style={{background:"#142234",padding:12,borderRadius:8}}><b>{mode.mode==="BR"?"Battle Royale":"Clash Squad"}</b><p style={{fontSize:12,color:"#a9bacb"}}>{rupiah(selected.registration_fee)} per slot · {mode.remaining_slots} slot tersedia</p></div>
     <label style={{display:"grid",gap:6,fontSize:12}}>Nama tim<input style={input} value={team} onChange={e=>setTeam(e.target.value)} minLength={2} maxLength={60} required/></label>
