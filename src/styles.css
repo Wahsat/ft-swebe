@@ -190,3 +190,32 @@
 .owner-secondary-card strong{font:800 20px 'Barlow Condensed',sans-serif;color:#f3f7fb;margin-top:4px;overflow-wrap:anywhere}
 @media(max-width:1100px){.owner-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.owner-secondary-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:650px){.owner-kpi-grid{grid-template-columns:1fr 1fr;gap:8px}.owner-kpi-card{padding:12px;gap:9px}.owner-kpi-icon{width:34px;height:34px}.owner-kpi-card strong{font-size:22px}.owner-kpi-card small,.owner-secondary-card small{font-size:8px}.owner-revenue-panel{padding:15px}.owner-revenue-head h2{font-size:22px}.owner-period-switch{width:100%}.owner-period-switch button{flex:1;padding:9px 6px}.owner-revenue-total{gap:14px;padding:12px}.owner-revenue-total>div:first-child{flex-basis:100%}.owner-revenue-chart{grid-template-columns:repeat(14,minmax(34px,1fr));height:205px;gap:5px}.owner-revenue-bars{height:125px}.owner-secondary-grid{grid-template-columns:1fr 1fr;gap:8px}.owner-secondary-card{padding:11px;gap:8px}.owner-secondary-card strong{font-size:17px}.owner-overview-grid{grid-template-columns:1fr}}
+
+
+/* Unified owner payment center */
+.owner-payments-page{display:grid;gap:16px}
+.owner-payments-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.owner-payments-summary article{min-width:0;padding:18px;border:1px solid #293d52;border-radius:13px;background:linear-gradient(145deg,#142235,#101a28);display:flex;flex-direction:column;gap:6px}
+.owner-payments-summary article span{font-size:9px;letter-spacing:1px;color:#91a5ba;font-weight:900}
+.owner-payments-summary article strong{font:800 27px/1.15 'Barlow Condensed',sans-serif;color:#f3f7fb;overflow-wrap:anywhere}
+.owner-payments-summary article small{font-size:10px;color:#8398ad}
+.owner-payments-summary .owner-payment-today{border-color:#34735a;background:linear-gradient(120deg,#12382f,#142437)}
+.owner-payments-summary .owner-payment-today strong{color:#55e6b0;font-size:30px}
+.owner-payment-history{min-width:0;overflow:hidden}
+.owner-payment-toolbar{display:flex;align-items:end;gap:10px;flex-wrap:wrap;padding:16px;border-bottom:1px solid #293b50}
+.owner-payment-toolbar label{display:grid;gap:6px;min-width:155px;flex:1;color:#91a5ba;font-size:9px;font-weight:900;letter-spacing:.6px}
+.owner-payment-toolbar input,.owner-payment-toolbar select{width:100%;padding:10px 11px;border:1px solid #31465c;border-radius:8px;background:#0d1724;color:#eaf1f7;font:inherit;font-size:12px}
+.owner-payment-result{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;padding:14px 17px;color:#9aadc0;font-size:11px}
+.owner-payment-result b{color:#e7eff7}.owner-payment-result strong{color:#55e6b0;font-size:14px}
+.owner-payment-table-wrap{width:100%;overflow:auto;padding:0 14px 16px}
+.owner-payment-table{width:100%;min-width:850px;border-collapse:collapse;font-size:12px}
+.owner-payment-table th{text-align:left;padding:12px 10px;border-bottom:1px solid #34485d;color:#91a5ba;font-size:10px;letter-spacing:.5px;white-space:nowrap}
+.owner-payment-table td{padding:12px 10px;border-bottom:1px solid #24364a;color:#d7e1eb;vertical-align:middle}
+.owner-payment-table td:first-child b{display:block;color:#eef4fa}.owner-payment-table td:first-child small{display:block;margin-top:4px;color:#8297ac;font-size:10px}
+.owner-payment-reference{max-width:230px;overflow-wrap:anywhere;color:#9eb0c2!important;font-size:10px}
+.owner-payment-amount{white-space:nowrap;font-weight:800;color:#eaf2fa!important}
+.owner-source-pill,.owner-payment-status{display:inline-flex;padding:5px 8px;border-radius:6px;font-size:9px;font-weight:900;white-space:nowrap}
+.owner-source-pill.scrim{background:#1a3550;color:#8ec7ff}.owner-source-pill.offline{background:#173b32;color:#62e6b6}
+.owner-payment-status.paid{background:#153b32;color:#62e6b6}.owner-payment-status.pending{background:#3b321d;color:#f2cf78}.owner-payment-status.expired,.owner-payment-status.failed{background:#40272b;color:#ff9b9b}
+@media(max-width:900px){.owner-payments-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.owner-payments-summary{gap:8px}.owner-payments-summary article{padding:13px}.owner-payments-summary article strong{font-size:22px}.owner-payments-summary .owner-payment-today strong{font-size:24px}.owner-payment-toolbar{padding:12px}.owner-payment-toolbar label{min-width:calc(50% - 8px)}.owner-payment-result{padding:12px}}
