@@ -27,7 +27,7 @@ function SessionCard({ session, onRegister }) {
   </article>;
 }
 
-function RegistrationModal({ session, onClose }) {
+function RegistrationModal({ session, onClose, guestAccessCode }) {
   const [teamName,setTeamName]=useState("");
   const [captainName,setCaptainName]=useState("");
   const [whatsapp,setWhatsapp]=useState("");
@@ -66,7 +66,7 @@ function RegistrationModal({ session, onClose }) {
     e.preventDefault();setBusy(true);setMessage("");
     try{
       const {data}=await supabase.auth.getSession();
-      const response=await fetch("/api/public/register",{method:"POST",headers:{"content-type":"application/json",...(data.session?{authorization:"Bearer "+data.session.access_token}:{})},body:JSON.stringify({sessionId:session.id,teamName,captainName,whatsapp})});
+      const response=await fetch("/api/public/register",{method:"POST",headers:{"content-type":"application/json",...(data.session?{authorization:"Bearer "+data.session.access_token}:{})},body:JSON.stringify({sessionId:session.id,teamName,captainName,whatsapp,...(guestAccessCode?{guestAccessCode}:{})})});
       const payload=await response.json();
       if(!response.ok||!payload.ok)throw new Error(payload.error||"Pendaftaran gagal.");
       setResult({...payload.registration,invoice:payload.invoice||null,paymentMessage:payload.paymentMessage||null,accessToken:data.session?.access_token||null,paid:false});
@@ -443,6 +443,7 @@ export default function App() {
   const [staffAccount, setStaffAccount] = useState(null);
   const [memberAccount, setMemberAccount] = useState(null);
   const [guestDashboardOpen, setGuestDashboardOpen] = useState(false);
+  const [guestAccessCode, setGuestAccessCode] = useState("");
   const [publicSessions, setPublicSessions] = useState([]);
   const [publicSessionsLoading, setPublicSessionsLoading] = useState(true);
   const [publicSessionsError, setPublicSessionsError] = useState("");
@@ -523,16 +524,16 @@ export default function App() {
           {portalConfig.showCommunity && <button className="portal-info-card community-card" onClick={() => openPanel("komunitas")}><span className="portal-info-tag">KABAR & AKTIVITAS</span><strong>KABAR <em>KOMUNITAS</em></strong><b>Aktivitas Komunitas</b><p>Ikuti kabar terbaru, kegiatan anggota, dokumentasi keseruan, dan cerita dari komunitas Free Fire.</p><small>JELAJAHI KOMUNITAS ↗</small></button>}
         </div>
       </div></section>
-      {portalConfig.showOffline && <OfflinePublicEvents />}
+      {portalConfig.showOffline && <OfflinePublicEvents guestAccessCode={guestAccessCode} />}
       {portalConfig.showShop && activePanel === "shop" && <section className="portal-extra section" id="shop"><div className="container portal-extra-card"><div><div className="eyebrow">MERCHANDISE & KEBUTUHAN GAMING</div><h2>SWEBE <span>SHOP</span></h2><p className="muted">Katalog produk dan merchandise SWEBE akan ditampilkan di sini.</p></div><span className="portal-extra-tag">SEGERA HADIR</span></div></section>}
       {portalConfig.showAbout && <section className="benefits section" id="tentang"><div className="container benefit-grid"><div><div className="eyebrow">TENTANG SWEBE</div><h2>One Portal.<br/><span>One Community.</span></h2><p className="muted">SWEBE adalah portal informasi dan ruang terhubung bagi pemain, tim, serta komunitas Free Fire. Temukan turnamen offline, aktivitas komunitas, dan ruang latihan scrim dalam satu tempat.</p></div><div className="benefit-card"><b>01 / INFORMASI</b><h3>Info Terpusat</h3><p>Informasi kegiatan dan turnamen komunitas dapat ditemukan melalui satu portal.</p></div><div className="benefit-card"><b>02 / KOMPETISI</b><h3>Turnamen Offline</h3><p>Lihat poster, ketentuan, kuota, dan lakukan pendaftaran event secara online.</p></div><div className="benefit-card"><b>03 / KOMUNITAS</b><h3>Connect · Share · Grow</h3><p>Terhubung dengan komunitas, berbagi aktivitas, dan berkembang bersama.</p></div></div></section>}
       {portalConfig.showCommunity && activePanel === "komunitas" && <section className="community section" id="komunitas"><div className="container community-box"><div><div className="eyebrow">GABUNG KOMUNITAS</div><h2>Join <span>Group WA.</span></h2><p className="muted">Ikuti informasi turnamen dan komunitas Free Fire Boyolali.</p></div><div className="community-links">{[["Grup Free Fire Boyolali",portalConfig.communityBoyolaliUrl],["Grup Scrim by SWEBE",portalConfig.scrimGroupUrl],["Saluran WA KFF BYL",portalConfig.channelUrl]].map(([label,url])=>url?<a key={label} href={url} target="_blank" rel="noopener noreferrer" className="community-link-button" style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,padding:"13px 16px",borderRadius:12,border:"1px solid #315064",background:"linear-gradient(135deg,#142a36,#10232d)",color:"#eaf5f5",textDecoration:"none",fontWeight:800,boxShadow:"0 6px 18px rgba(0,0,0,.14)"}}><span>{label}</span><b style={{color:"#35dda7",fontSize:11,whiteSpace:"nowrap"}}>GABUNG ↗</b></a>:<div key={label} className="community-link-button is-disabled" style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,padding:"13px 16px",borderRadius:12,border:"1px solid #293b50",background:"#101b27",color:"#8295a9"}}><span>{label}</span><b style={{fontSize:10}}>SEGERA HADIR</b></div>)}</div></div></section>}
       </>}
     </main>
     <footer><div className="container footer-row"><Brand brandName={portalConfig.brandName} /><span>{portalConfig.footerText}</span><button className="footer-admin" onClick={() => setModal("dashboard")}>Panel Pengelola</button></div></footer>
-    {registrationSession && <RegistrationModal session={registrationSession} onClose={() => setRegistrationSession(null)} />}
+    {registrationSession && <RegistrationModal session={registrationSession} guestAccessCode={guestAccessCode} onClose={() => setRegistrationSession(null)} />}
     {modal === "login" && <LoginModal onClose={() => setModal("")} onGuestDashboard={() => { setModal(""); setGuestDashboardOpen(true); }} onAuthenticated={(account) => { if(account.role === "member"){setMemberAccount(account);setModal("");}else{setStaffAccount(account);setModal("dashboard");} }} />}
-    {guestDashboardOpen && <GuestDashboard onClose={() => setGuestDashboardOpen(false)} />}
+    {guestDashboardOpen && <GuestDashboard onAuthenticated={setGuestAccessCode} onClose={() => setGuestDashboardOpen(false)} />}
     {modal === "member" && <MemberDashboard onClose={() => setModal("")} onSignOut={async () => { await supabase.auth.signOut(); setMemberAccount(null); setModal(""); }} />}
     {recoveryMode && <div className="modal-backdrop"><section className="modal"><div className="eyebrow">PEMULIHAN AKUN</div><h2>Buat password baru</h2><p className="muted">Masukkan password baru untuk akun SWEBE.</p><form onSubmit={saveNewPassword}><label>Password baru<input type="password" minLength={8} value={newPassword} onChange={e => setNewPassword(e.target.value)} required /></label><button className="btn btn-primary btn-wide">Simpan password baru</button></form>{recoveryMessage && <p className="form-note">{recoveryMessage}</p>}</section></div> }
     <AdminChatWidget url={portalConfig.adminChatUrl} />
