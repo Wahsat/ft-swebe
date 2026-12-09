@@ -236,8 +236,17 @@ export default {
           if(!/^[0-9a-f-]{36}$/i.test(eventId)||!/^[0-9a-f-]{36}$/i.test(modeId)||team.length<2||team.length>60||captain.length<2||captain.length>60||wa.replace(/\D/g,"").length<9||wa.length>20||!Number.isSafeInteger(slots)||slots<1||slots>30)return json({ok:false,error:"Periksa data tim dan jumlah slot."},400);
           const h={apikey:key,authorization:"Bearer "+key,"content-type":"application/json"};const eventCheckUrl=new URL("/rest/v1/offline_events",base);eventCheckUrl.searchParams.set("select","id,status,event_date,is_homepage_visible,is_archived");eventCheckUrl.searchParams.set("id","eq."+eventId);eventCheckUrl.searchParams.set("limit","1");const eventCheckRes=await fetch(eventCheckUrl,{headers:h,signal:AbortSignal.timeout(8000)});if(!eventCheckRes.ok)return json({ok:false,error:"Gagal memeriksa status turnamen."},502);const eventCheck=(await eventCheckRes.json())[0];const jakartaToday=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Jakarta",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());if(!eventCheck||eventCheck.status!=="open"||eventCheck.event_date<jakartaToday||eventCheck.is_homepage_visible===false||eventCheck.is_archived===true)return json({ok:false,error:"Pendaftaran turnamen ini sudah ditutup."},409);let userId=null;const auth=request.headers.get("authorization")||"";
           if(auth.startsWith("Bearer ")){const u=await fetch(new URL("/auth/v1/user",base),{headers:{apikey:key,authorization:auth}});if(!u.ok)return json({ok:false,error:"Sesi login tidak valid."},401);userId=(await u.json()).id;}
-          const accessCode=userId?null:Array.from(crypto.getRandomValues(new Uint8Array(12)),x=>x.toString(16).padStart(2,"0")).join("").toUpperCase();
-          const accessHash=accessCode?Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(accessCode))),x=>x.toString(16).padStart(2,"0")).join(""):null;
+          let accessCode=null,accessHash=null;
+          if(!userId){
+            const supplied=String(b.guestAccessCode||"").trim().toUpperCase();
+            if(supplied){
+              if(!/^[A-F0-9]{18,24}$/.test(supplied))return json({ok:false,error:"Kode akses Guest tidak valid."},400);
+              accessCode=supplied;accessHash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(accessCode))),x=>x.toString(16).padStart(2,"0")).join("");
+              const [a1,a2]=await Promise.all([fetch(new URL("/rest/v1/registrations?select=id&guest_code_hash=eq."+accessHash+"&limit=1",base),{headers:h}),fetch(new URL("/rest/v1/offline_payments?select=order_id&access_code_hash=eq."+accessHash+"&limit=1",base),{headers:h})]);
+              if(!a1.ok||!a2.ok)return json({ok:false,error:"Gagal memvalidasi kode Guest."},502);
+              if(!(await a1.json()).length&&!(await a2.json()).length)return json({ok:false,error:"Kode akses Guest belum terdaftar."},403);
+            }else{accessCode=Array.from(crypto.getRandomValues(new Uint8Array(12)),x=>x.toString(16).padStart(2,"0")).join("").toUpperCase();accessHash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(accessCode))),x=>x.toString(16).padStart(2,"0")).join("");}
+          }
           const reserve=await fetch(new URL("/rest/v1/rpc/create_offline_order",base),{method:"POST",headers:h,body:JSON.stringify({p_event_id:eventId,p_event_mode_id:modeId,p_team_name:team,p_captain_name:captain,p_whatsapp:wa,p_slot_count:slots,p_user_id:userId,p_access_code_hash:accessHash})});
           if(!reserve.ok)return json({ok:false,error:"Pendaftaran gagal: "+(await reserve.text()).slice(0,350)},409);
           const order=await reserve.json();
@@ -338,10 +347,17 @@ export default {
           const sessions=await ss.json(), selected=sessions[0];
           if(!selected) return json({ok:false,error:"Sesi tidak ditemukan."},404);
           if(selected.display_status!=="OPEN"||Number(selected.reserved_teams)>=Number(selected.max_teams)) return json({ok:false,error:"Sesi sudah ditutup atau slot telah penuh. Silakan pilih sesi lain."},409);
-          const codeBytes=crypto.getRandomValues(new Uint8Array(9));
-          const code=Array.from(codeBytes,b=>b.toString(16).padStart(2,"0")).join("").toUpperCase();
-          const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(code));
-          const guestHash=userId?null:Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");
+          let code=null,guestHash=null;
+          if(!userId){
+            const supplied=String(body.guestAccessCode||"").trim().toUpperCase();
+            if(supplied){
+              if(!/^[A-F0-9]{18,24}$/.test(supplied))return json({ok:false,error:"Kode akses Guest tidak valid."},400);
+              code=supplied;guestHash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(code))),b=>b.toString(16).padStart(2,"0")).join("");
+              const [a1,a2]=await Promise.all([fetch(new URL("/rest/v1/registrations?select=id&guest_code_hash=eq."+guestHash+"&limit=1",supabaseUrl),{headers}),fetch(new URL("/rest/v1/offline_payments?select=order_id&access_code_hash=eq."+guestHash+"&limit=1",supabaseUrl),{headers})]);
+              if(!a1.ok||!a2.ok)return json({ok:false,error:"Gagal memvalidasi kode Guest."},502);
+              if(!(await a1.json()).length&&!(await a2.json()).length)return json({ok:false,error:"Kode akses Guest belum terdaftar."},403);
+            }else{code=Array.from(crypto.getRandomValues(new Uint8Array(9)),b=>b.toString(16).padStart(2,"0")).join("").toUpperCase();guestHash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(code))),b=>b.toString(16).padStart(2,"0")).join("");}
+          }
           const teamRes=await fetch(new URL("/rest/v1/teams",supabaseUrl),{method:"POST",headers:{...headers,Prefer:"return=representation"},body:JSON.stringify({team_name:teamName,captain_name:captainName,whatsapp,created_by:userId}),signal:AbortSignal.timeout(10000)});
           if(!teamRes.ok){const d=await teamRes.text();return json({ok:false,error:"Gagal menyimpan data tim: "+d.slice(0,300)},502);}
           const team=(await teamRes.json())[0];
