@@ -250,7 +250,8 @@ function OwnerDashboard({ role, displayName, email, onSignOut }) {
   const items = role === "owner" ? ownerItems : ownerItems.filter(([key]) => adminKeys.has(key));
   const [active, setActive] = useState("overview");
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [dashboardStats, setDashboardStats] = useState(null);\n  const [revenuePeriod, setRevenuePeriod] = useState("daily");
+  const [dashboardStats, setDashboardStats] = useState(null);
+  const [revenuePeriod, setRevenuePeriod] = useState("daily");
   const [sessionRows, setSessionRows] = useState([]);
   const [participantRows, setParticipantRows] = useState([]);
   const [paymentRows, setPaymentRows] = useState([]);
