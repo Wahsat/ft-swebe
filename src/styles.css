@@ -172,7 +172,7 @@
 .owner-revenue-total small{font-size:8px;letter-spacing:1px;color:#8196ab;font-weight:900}
 .owner-revenue-total strong{font:800 28px 'Barlow Condensed',sans-serif;color:#f5f8fb}
 .owner-revenue-total b{font:700 14px 'Barlow Condensed',sans-serif;color:#dbe7f1}
-.owner-revenue-chart{height:220px;display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:8px;align-items:end;padding:15px 4px 0;overflow-x:auto}
+.owner-revenue-chart{height:220px;display:grid;grid-template-columns:repeat(auto-fit,minmax(34px,1fr));gap:8px;align-items:end;padding:15px 4px 0;overflow-x:auto}
 .owner-revenue-column{height:100%;min-width:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:8px}
 .owner-revenue-value{height:24px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:8px;color:#a9bbcc}
 .owner-revenue-bars{height:145px;width:min(100%,34px);display:flex;align-items:flex-end;justify-content:center;gap:3px;border-bottom:1px solid #34485d}
