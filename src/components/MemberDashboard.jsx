@@ -25,6 +25,8 @@ export default function MemberDashboard({onClose,onSignOut}){
     <div><small style={muted}>STATUS PENDAFTARAN</small><div style={{fontSize:12,fontWeight:800}}>{statusLabel(x.status)}</div></div>
    </div>
    <p style={{...muted,marginBottom:0}}>Tanggal: {date(x.created_at)}{x.payment?.paid_at?" · Dibayar: "+date(x.payment.paid_at):""}</p>
+   {String(x.payment?.status||"").toLowerCase()==="paid"&&x.whatsappGroupUrl&&<a href={x.whatsappGroupUrl} target="_blank" rel="noopener noreferrer" style={{display:"inline-flex",alignItems:"center",gap:8,marginTop:13,padding:"10px 14px",borderRadius:9,background:"#126b4c",border:"1px solid #26966d",color:"#eafff5",fontSize:12,fontWeight:900,textDecoration:"none"}}>Gabung Grup WhatsApp ↗</a>}
+   {String(x.payment?.status||"").toLowerCase()==="paid"&&!x.whatsappGroupUrl&&<p style={{...muted,marginTop:12,marginBottom:0}}>Link grup WhatsApp belum tersedia. Silakan hubungi admin.</p>}
   </article>;
  return <div className="modal-backdrop" onClick={onClose} style={{backdropFilter:"blur(8px)",padding:12}}><section className="modal" onClick={e=>e.stopPropagation()} style={{width:"min(820px,100%)",maxHeight:"92vh",overflowY:"auto",border:"1px solid #30465e",borderRadius:18,background:"#0a1420",boxShadow:"0 24px 90px #000a",padding:22}}>
   <button className="modal-close" aria-label="Tutup dashboard" onClick={onClose}>×</button>
