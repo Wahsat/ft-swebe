@@ -14,17 +14,29 @@ as $$
 declare
   v_payment public.offline_payments%rowtype;
   v_mode public.offline_event_modes%rowtype;
+  v_mode_id uuid;
   v_used integer;
 begin
   if p_order_id is null or p_owner_user_id is null then
     raise exception 'Data konfirmasi tidak lengkap';
   end if;
 
+  -- Match create_offline_order lock order: lock mode before payment.
+  select event_mode_id into v_mode_id
+  from public.offline_payments
+  where order_id = p_order_id;
+  if not found then raise exception 'Pembayaran tidak ditemukan'; end if;
+
+  select * into v_mode
+  from public.offline_event_modes
+  where id = v_mode_id
+  for update;
+  if not found then raise exception 'Mode turnamen tidak ditemukan'; end if;
+
   select * into v_payment
   from public.offline_payments
   where order_id = p_order_id
   for update;
-
   if not found then raise exception 'Pembayaran tidak ditemukan'; end if;
   if v_payment.status = 'paid' then
     raise exception 'Pembayaran ini sudah berstatus PAID';
@@ -32,14 +44,6 @@ begin
   if v_payment.status not in ('pending','expired') then
     raise exception 'Status pembayaran tidak dapat dikonfirmasi: %', v_payment.status;
   end if;
-
-  -- Serialize slot-capacity checks for this mode, especially for late payments.
-  select * into v_mode
-  from public.offline_event_modes
-  where id = v_payment.event_mode_id
-  for update;
-
-  if not found then raise exception 'Mode turnamen tidak ditemukan'; end if;
 
   if v_payment.status = 'expired' then
     select count(*) into v_used
