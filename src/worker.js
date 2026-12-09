@@ -796,6 +796,23 @@ export default {
             const r=await fetch(q,{headers,signal:AbortSignal.timeout(10000)});if(!r.ok)return json({ok:false,error:"Gagal memuat pembayaran offline: "+(await r.text()).slice(0,400)},502);
             return json({ok:true,payments:await r.json()});
           }
+          if (url.pathname === "/api/owner/offline/payments/manual-confirm" && request.method === "POST") {
+            if(ctx.staff.role!=="owner")return json({ok:false,error:"Konfirmasi pembayaran manual hanya dapat dilakukan Owner."},403);
+            const body=await request.json().catch(()=>({}));
+            const orderId=String(body.orderId||"");
+            if(!/^[0-9a-f-]{36}$/i.test(orderId))return json({ok:false,error:"ID invoice tidak valid."},400);
+            const confirmed=await fetch(new URL("/rest/v1/rpc/owner_confirm_offline_payment",ctx.supabaseUrl),{
+              method:"POST",
+              headers:{apikey:ctx.secretKey,authorization:"Bearer "+ctx.secretKey,"content-type":"application/json"},
+              body:JSON.stringify({p_order_id:orderId,p_owner_user_id:ctx.user.id}),
+              signal:AbortSignal.timeout(12000)
+            });
+            if(!confirmed.ok){
+              const detail=await confirmed.text();
+              return json({ok:false,error:"Konfirmasi manual gagal: "+detail.replace(/[{}"]/g," ").slice(0,500)},confirmed.status===400?409:502);
+            }
+            return json({ok:true,result:await confirmed.json(),message:"Pembayaran berhasil dikonfirmasi secara manual."});
+          }
           return json({ok:false,error:"Endpoint pengelola tidak ditemukan."},404);
         } catch (error) {
           return json({ok:false,error:error?.message || "Terjadi kesalahan server."},502);
