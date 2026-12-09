@@ -11,10 +11,13 @@ const statusColor=s=>String(s||"").toLowerCase()==="paid"||String(s||"").toLower
 export default function MemberDashboard({onClose,onSignOut}){
  const [data,setData]=useState(null),[busy,setBusy]=useState(true),[error,setError]=useState("");
  const [editing,setEditing]=useState(false),[fullName,setFullName]=useState(""),[whatsapp,setWhatsapp]=useState(""),[saving,setSaving]=useState(false),[message,setMessage]=useState("");
- const [checkout,setCheckout]=useState(null),[checkoutBusy,setCheckoutBusy]=useState(""),[checkoutError,setCheckoutError]=useState("");
+ const [checkout,setCheckout]=useState(null),[checkoutBusy,setCheckoutBusy]=useState(""),[checkoutError,setCheckoutError]=useState(""),[clock,setClock]=useState(Date.now());
  const load=async()=>{setBusy(true);setError("");try{const {data:s}=await supabase.auth.getSession();if(!s.session)throw new Error("Sesi login tidak ditemukan.");const r=await fetch("/api/member/history",{headers:{authorization:"Bearer "+s.session.access_token},cache:"no-store"});const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error||"Gagal memuat akun.");setData(d);setFullName(d.profile.fullName||"");setWhatsapp(d.profile.whatsapp||"");}catch(e){setError(e.message);}finally{setBusy(false);}};
- useEffect(()=>{load();},[]);
+ useEffect(()=>{load();const t=setInterval(()=>setClock(Date.now()),1000);return()=>clearInterval(t);},[]);
  const date=v=>v?new Date(v).toLocaleString("id-ID",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Jakarta"}):"—";
+ const expiryOf=(x,offline)=>offline?x.payment?.expires_at:x.payment_expires_at;
+ const canPay=(x,offline)=>String(x.payment?.status||"").toLowerCase()==="pending"&&!!expiryOf(x,offline)&&Date.parse(expiryOf(x,offline))>clock;
+ const remaining=v=>{const ms=Math.max(0,Date.parse(v)-clock),m=Math.floor(ms/60000),s=Math.floor(ms%60000/1000);return m+":"+String(s).padStart(2,"0");};
  const save=async e=>{e.preventDefault();setSaving(true);setMessage("");try{const {data:s}=await supabase.auth.getSession();const r=await fetch("/api/member/profile",{method:"PATCH",headers:{"content-type":"application/json",authorization:"Bearer "+s.session.access_token},body:JSON.stringify({fullName,whatsapp})});const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error||"Gagal menyimpan profil.");setData(v=>({...v,profile:{...v.profile,...d.profile}}));setEditing(false);setMessage("Profil berhasil diperbarui.");}catch(e){setMessage(e.message);}finally{setSaving(false);}};
  const openCheckout=async(x,offline=false)=>{
   const key=offline?x.order_id:x.id;if(!key)return;
@@ -34,7 +37,8 @@ export default function MemberDashboard({onClose,onSignOut}){
     <div><small style={muted}>STATUS PENDAFTARAN</small><div style={{fontSize:12,fontWeight:800}}>{statusLabel(x.status)}</div></div>
    </div>
    <p style={{...muted,marginBottom:0}}>Tanggal: {date(x.created_at)}{x.payment?.paid_at?" · Dibayar: "+date(x.payment.paid_at):""}</p>
-   {String(x.payment?.status||"").toLowerCase()==="pending"&&<button style={{...button,marginTop:12,borderColor:"#287c5d",background:"#123c30",color:"#67edbd"}} disabled={checkoutBusy===(offline?x.order_id:x.id)} onClick={()=>openCheckout(x,offline)}>{checkoutBusy===(offline?x.order_id:x.id)?"Memuat QRIS...":"Bayar Sekarang"}</button>}
+   {canPay(x,offline)&&<div style={{display:"flex",alignItems:"center",gap:10,flexWrap:"wrap",marginTop:12}}><span style={{fontSize:11,color:"#f2c66d"}}>Batas pembayaran · {remaining(expiryOf(x,offline))}</span><button style={{...button,borderColor:"#287c5d",background:"#123c30",color:"#67edbd"}} disabled={checkoutBusy===(offline?x.order_id:x.id)} onClick={()=>openCheckout(x,offline)}>{checkoutBusy===(offline?x.order_id:x.id)?"Memuat QRIS...":"Bayar Sekarang"}</button></div>}
+   {String(x.payment?.status||"").toLowerCase()==="pending"&&!canPay(x,offline)&&<p style={{...muted,marginTop:10}}>Waktu pembayaran telah berakhir. Hubungi Admin untuk pemeriksaan.</p>}
    {String(x.payment?.status||"").toLowerCase()==="paid"&&x.whatsappGroupUrl&&<a href={x.whatsappGroupUrl} target="_blank" rel="noopener noreferrer" style={{display:"inline-flex",alignItems:"center",gap:8,marginTop:13,padding:"10px 14px",borderRadius:9,background:"#126b4c",border:"1px solid #26966d",color:"#eafff5",fontSize:12,fontWeight:900,textDecoration:"none"}}>Gabung Grup WhatsApp ↗</a>}
    {String(x.payment?.status||"").toLowerCase()==="paid"&&!x.whatsappGroupUrl&&<p style={{...muted,marginTop:12,marginBottom:0}}>Link grup WhatsApp belum tersedia. Silakan hubungi admin.</p>}
   </article>;
