@@ -13,20 +13,21 @@ declare
   v_teams bigint := 0;
 begin
   -- Remove child/payment records before their parent registrations and teams.
-  delete from public.payment_transactions;
+  -- WHERE true is intentional: Supabase's safe-update guard rejects unqualified DELETE.
+  delete from public.payment_transactions where true;
   get diagnostics v_payment_transactions = row_count;
 
-  delete from public.offline_payments;
+  delete from public.offline_payments where true;
   get diagnostics v_offline_payments = row_count;
 
-  delete from public.offline_registrations;
+  delete from public.offline_registrations where true;
   get diagnostics v_offline_registrations = row_count;
 
-  delete from public.registrations;
+  delete from public.registrations where true;
   get diagnostics v_registrations = row_count;
 
   -- Teams are safe to clear after registrations; match_results is currently empty.
-  delete from public.teams;
+  delete from public.teams where true;
   get diagnostics v_teams = row_count;
 
   return jsonb_build_object(
