@@ -410,6 +410,36 @@ export default {
         }catch(e){return json({ok:false,error:String(e?.message||e)},502);}
       }
 
+      if (url.pathname === "/api/guest/history" && request.method === "POST") {
+        try {
+          const base=env.SUPABASE_URL,key=env.SUPABASE_SECRET_KEY,body=await request.json();
+          const code=String(body.accessCode||"").trim().toUpperCase();
+          if(!base||!key||! /^[A-F0-9]{18,24}$/.test(code))return json({ok:false,error:"Masukkan kode akses Guest yang valid."},400);
+          const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(code));
+          const hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");
+          const h={apikey:key,authorization:"Bearer "+key,"content-type":"application/json"};
+          const rq=new URL("/rest/v1/registrations",base);rq.searchParams.set("select","id,registration_code,status,created_at,session_id,team_id,payment_expires_at");rq.searchParams.set("guest_code_hash","eq."+hash);rq.searchParams.set("order","created_at.desc");rq.searchParams.set("limit","100");
+          const oq=new URL("/rest/v1/offline_payments",base);oq.searchParams.set("select","order_id,status,total_amount,paid_at,created_at,provider_reference,invoice_code,amount,qris_payload,expires_at,event_mode_id,access_code_hash");oq.searchParams.set("access_code_hash","eq."+hash);oq.searchParams.set("order","created_at.desc");oq.searchParams.set("limit","100");
+          const [rr,pr]=await Promise.all([fetch(rq,{headers:h}),fetch(oq,{headers:h})]);
+          if(!rr.ok||!pr.ok)return json({ok:false,error:"Gagal memuat riwayat Guest."},502);
+          const regs=await rr.json(),offlinePayments=await pr.json();
+          if(!regs.length&&!offlinePayments.length)return json({ok:false,error:"Kode akses tidak ditemukan. Periksa kembali kode Guest kamu."},404);
+          const ids=regs.map(x=>x.id),teamIds=[...new Set(regs.map(x=>x.team_id))],sessionIds=[...new Set(regs.map(x=>x.session_id))];
+          let tx=[],teams=[],sessions=[],groups=[];
+          if(ids.length){const u=new URL("/rest/v1/payment_transactions",base);u.searchParams.set("select","registration_id,amount,status,paid_at,created_at,provider,provider_reference");u.searchParams.set("registration_id","in.("+ids.join(",")+")");const r=await fetch(u,{headers:h});if(r.ok)tx=await r.json();}
+          if(teamIds.length){const u=new URL("/rest/v1/teams",base);u.searchParams.set("select","id,team_name,captain_name,whatsapp");u.searchParams.set("id","in.("+teamIds.join(",")+")");const r=await fetch(u,{headers:h});if(r.ok)teams=await r.json();}
+          if(sessionIds.length){const [sr,gr]=await Promise.all([fetch(new URL("/rest/v1/sessions?select=id,session_name,operational_date,starts_at& id=in.("+sessionIds.join(",")+")".replace(" ",""),base),{headers:h}),fetch(new URL("/rest/v1/session_private_details?select=session_id,whatsapp_group_url&session_id=in.("+sessionIds.join(",")+")",base),{headers:h})]);if(sr.ok)sessions=await sr.json();if(gr.ok)groups=await gr.json();}
+          const offlineOrderIds=offlinePayments.map(x=>x.order_id);let offline=[];
+          if(offlineOrderIds.length){const u=new URL("/rest/v1/offline_registrations",base);u.searchParams.set("select","id,registration_code,team_name,captain_name,status,fee_amount,created_at,event_id,event_mode_id,order_id,slot_number");u.searchParams.set("order_id","in.("+offlineOrderIds.join(",")+")");u.searchParams.set("order","created_at.desc");const r=await fetch(u,{headers:h});if(r.ok)offline=await r.json();}
+          const eventIds=[...new Set(offline.map(x=>x.event_id))],modeIds=[...new Set(offline.map(x=>x.event_mode_id))];
+          let events=[],modes=[];
+          if(eventIds.length){const u=new URL("/rest/v1/offline_events",base);u.searchParams.set("select","id,title,event_date,location");u.searchParams.set("id","in.("+eventIds.join(",")+")");const r=await fetch(u,{headers:h});if(r.ok)events=await r.json();}
+          if(modeIds.length){const u=new URL("/rest/v1/offline_event_modes",base);u.searchParams.set("select","id,mode,whatsapp_group_url");u.searchParams.set("id","in.("+modeIds.join(",")+")");const r=await fetch(u,{headers:h});if(r.ok)modes=await r.json();}
+          const sessionMap=Object.fromEntries(sessions.map(x=>[x.id,x])),teamMap=Object.fromEntries(teams.map(x=>[x.id,x])),txMap=Object.fromEntries(tx.map(x=>[x.registration_id,x])),groupMap=Object.fromEntries(groups.map(x=>[x.session_id,x.whatsapp_group_url])),eventMap=Object.fromEntries(events.map(x=>[x.id,x])),modeMap=Object.fromEntries(modes.map(x=>[x.id,x])),offlinePayMap=Object.fromEntries(offlinePayments.map(x=>[x.order_id,x]));
+          return json({ok:true,scrimOnline:regs.map(x=>({...x,team:teamMap[x.team_id]||null,session:sessionMap[x.session_id]||null,payment:txMap[x.id]||null,whatsappGroupUrl:groupMap[x.session_id]||null})),offline:offline.map(x=>({...x,event:eventMap[x.event_id]||null,mode:modeMap[x.event_mode_id]?.mode||null,whatsappGroupUrl:modeMap[x.event_mode_id]?.whatsapp_group_url||null,payment:offlinePayMap[x.order_id]||null,slotCount:offline.filter(y=>y.order_id===x.order_id).length}))});
+        }catch(e){return json({ok:false,error:String(e?.message||e)},502);}
+      }
+
       if (url.pathname === "/api/member/history" && request.method === "GET") {
         try {
           const base=env.SUPABASE_URL,key=env.SUPABASE_SECRET_KEY,auth=request.headers.get("authorization")||"";
