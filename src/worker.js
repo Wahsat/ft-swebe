@@ -368,6 +368,48 @@ export default {
         } catch(e) { return json({ok:false,error:"Terjadi kendala saat memproses pendaftaran: "+String(e?.message||e)},502); }
       }
 
+      if (url.pathname === "/api/member/payment-checkout" && request.method === "POST") {
+        try {
+          const base=env.SUPABASE_URL,key=env.SUPABASE_SECRET_KEY,auth=request.headers.get("authorization")||"";
+          if(!base||!key||!env.SWEBE_PAY_API_KEY||!auth.startsWith("Bearer "))return json({ok:false,error:"Sesi atau konfigurasi pembayaran tidak tersedia."},401);
+          const ur=await fetch(new URL("/auth/v1/user",base),{headers:{apikey:key,authorization:auth},signal:AbortSignal.timeout(8000)});
+          if(!ur.ok)return json({ok:false,error:"Sesi Member tidak valid."},401);
+          const user=await ur.json(),body=await request.json(),h={apikey:key,authorization:"Bearer "+key,"content-type":"application/json"};
+          if(body.orderId){
+            const orderId=String(body.orderId);
+            if(!/^[0-9a-f-]{36}$/i.test(orderId))return json({ok:false,error:"Kode pesanan tidak valid."},400);
+            const q=new URL("/rest/v1/offline_registrations",base);q.searchParams.set("select","order_id,user_id");q.searchParams.set("order_id","eq."+orderId);q.searchParams.set("user_id","eq."+user.id);q.searchParams.set("limit","1");
+            const qr=await fetch(q,{headers:h});if(!qr.ok||!(await qr.json()).length)return json({ok:false,error:"Pesanan tidak ditemukan atau bukan milik akun ini."},404);
+            const p=new URL("/rest/v1/offline_payments",base);p.searchParams.set("select","status,provider,provider_reference,invoice_code,amount,total_amount,qris_payload,expires_at,paid_at");p.searchParams.set("order_id","eq."+orderId);p.searchParams.set("limit","1");
+            const pr=await fetch(p,{headers:h});if(!pr.ok)return json({ok:false,error:"Gagal memuat invoice Tour Offline."},502);
+            const payment=(await pr.json())[0];if(!payment)return json({ok:false,error:"Invoice tidak ditemukan."},404);
+            if(payment.status!=="pending")return json({ok:false,error:payment.status==="paid"?"Pembayaran sudah berhasil.":"Invoice tidak lagi berstatus menunggu pembayaran."},409);
+            if(!payment.expires_at||Date.parse(payment.expires_at)<=Date.now())return json({ok:false,error:"Waktu pembayaran telah berakhir. Invoice ini tidak dapat digunakan lagi."},410);
+            if(!payment.qris_payload)return json({ok:false,error:"QRIS belum tersedia untuk invoice ini. Hubungi Admin."},409);
+            return json({ok:true,type:"offline",invoice:{id:payment.provider_reference,invoice:payment.invoice_code,amount:payment.amount,totalAmount:payment.total_amount,qrisPayload:payment.qris_payload,expiresAt:payment.expires_at}});
+          }
+          const registrationId=String(body.registrationId||"");
+          if(!/^[0-9a-f-]{36}$/i.test(registrationId))return json({ok:false,error:"Kode pendaftaran tidak valid."},400);
+          const q=new URL("/rest/v1/registrations",base);q.searchParams.set("select","id,user_id,registration_code,status,session_id,fee_amount,payment_expires_at,team_id");q.searchParams.set("id","eq."+registrationId);q.searchParams.set("user_id","eq."+user.id);q.searchParams.set("limit","1");
+          const rr=await fetch(q,{headers:h});if(!rr.ok)return json({ok:false,error:"Gagal memeriksa pendaftaran."},502);
+          const reg=(await rr.json())[0];if(!reg)return json({ok:false,error:"Pendaftaran tidak ditemukan atau bukan milik akun ini."},404);
+          if(reg.status!=="pending")return json({ok:false,error:"Pendaftaran tidak lagi menunggu pembayaran."},409);
+          if(!reg.payment_expires_at||Date.parse(reg.payment_expires_at)<=Date.now())return json({ok:false,error:"Waktu pembayaran telah berakhir. Invoice ini tidak dapat digunakan lagi."},410);
+          const tq=new URL("/rest/v1/payment_transactions",base);tq.searchParams.set("select","id,amount,status,provider,provider_reference");tq.searchParams.set("registration_id","eq."+registrationId);tq.searchParams.set("limit","1");
+          const tr=await fetch(tq,{headers:h});if(!tr.ok)return json({ok:false,error:"Gagal memeriksa transaksi."},502);
+          const tx=(await tr.json())[0];if(!tx||tx.status!=="pending"||tx.provider!=="swebe_pay")return json({ok:false,error:"Transaksi tidak tersedia untuk pembayaran ulang."},409);
+          const teamQ=new URL("/rest/v1/teams",base);teamQ.searchParams.set("select","team_name");teamQ.searchParams.set("id","eq."+reg.team_id);teamQ.searchParams.set("limit","1");
+          const teamR=await fetch(teamQ,{headers:h});const team=teamR.ok?(await teamR.json())[0]:null;
+          const gateway=await fetch("https://pay.swebe.site/api/v1/payments",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+env.SWEBE_PAY_API_KEY},body:JSON.stringify({amount:Number(tx.amount),description:"SCRIM ONLINE - "+(team?.team_name||"Member")+" - "+reg.registration_code,idempotency_key:"ft-swebe-"+registrationId}),signal:AbortSignal.timeout(15000)});
+          const gd=await gateway.json();if(!gateway.ok||!gd.payment||!gd.qris_payload)return json({ok:false,error:gd.error||"Gateway belum dapat menyiapkan QRIS."},502);
+          if(gd.payment.expires_at&&Date.parse(gd.payment.expires_at)<=Date.now())return json({ok:false,error:"Invoice dari gateway sudah kedaluwarsa. Hubungi Admin untuk pemeriksaan."},409);
+          const patch=new URL("/rest/v1/payment_transactions",base);patch.searchParams.set("id","eq."+tx.id);patch.searchParams.set("status","eq.pending");
+          const saved=await fetch(patch,{method:"PATCH",headers:{...h,Prefer:"return=minimal"},body:JSON.stringify({provider_reference:gd.payment.id})});
+          if(!saved.ok)return json({ok:false,error:"Invoice tersedia tetapi gagal ditautkan ke transaksi."},502);
+          return json({ok:true,type:"scrim",invoice:{id:gd.payment.id,invoice:gd.payment.invoice,amount:gd.payment.amount,uniqueCode:gd.payment.unique_code,totalAmount:gd.payment.total_amount,qrisPayload:gd.qris_payload,expiresAt:gd.payment.expires_at}});
+        }catch(e){return json({ok:false,error:String(e?.message||e)},502);}
+      }
+
       if (url.pathname === "/api/member/history" && request.method === "GET") {
         try {
           const base=env.SUPABASE_URL,key=env.SUPABASE_SECRET_KEY,auth=request.headers.get("authorization")||"";
@@ -378,23 +420,23 @@ export default {
           if(user.banned_until&&Date.parse(user.banned_until)>Date.now())return json({ok:false,error:"Akun dinonaktifkan. Hubungi Owner SWEBE."},403);
           if(!user.email_confirmed_at)return json({ok:false,error:"Email belum diverifikasi."},403);
           const h={apikey:key,authorization:"Bearer "+key,"content-type":"application/json"};
-          const q=new URL("/rest/v1/registrations",base);q.searchParams.set("select","id,registration_code,status,created_at,session_id,team_id,user_id");q.searchParams.set("user_id","eq."+user.id);q.searchParams.set("order","created_at.desc");q.searchParams.set("limit","100");
+          const q=new URL("/rest/v1/registrations",base);q.searchParams.set("select","id,registration_code,status,created_at,session_id,team_id,user_id,payment_expires_at");q.searchParams.set("user_id","eq."+user.id);q.searchParams.set("order","created_at.desc");q.searchParams.set("limit","100");
           const [rr,sr]=await Promise.all([fetch(q,{headers:h}),fetch(new URL("/rest/v1/sessions?select=id,session_name,operational_date,starts_at&limit=500",base),{headers:h})]);
           if(!rr.ok||!sr.ok)return json({ok:false,error:"Gagal memuat riwayat Scrim Online."},502);
           const registrations=await rr.json(),sessions=await sr.json(),sessionMap=Object.fromEntries(sessions.map(x=>[x.id,x]));
           const ids=registrations.map(x=>x.id);let payments=[];
-          if(ids.length){const p=new URL("/rest/v1/payment_transactions",base);p.searchParams.set("select","registration_id,amount,status,paid_at,created_at");p.searchParams.set("registration_id","in.("+ids.join(",")+")");const pr=await fetch(p,{headers:h});if(pr.ok)payments=await pr.json();}
+          if(ids.length){const p=new URL("/rest/v1/payment_transactions",base);p.searchParams.set("select","registration_id,amount,status,paid_at,created_at,provider,provider_reference");p.searchParams.set("registration_id","in.("+ids.join(",")+")");const pr=await fetch(p,{headers:h});if(pr.ok)payments=await pr.json();}
           const payMap=Object.fromEntries(payments.map(x=>[x.registration_id,x]));
-          const oq=new URL("/rest/v1/offline_registrations",base);oq.searchParams.set("select","id,registration_code,team_name,captain_name,status,fee_amount,created_at,event_id,event_mode_id,order_id,user_id");oq.searchParams.set("user_id","eq."+user.id);oq.searchParams.set("order","created_at.desc");oq.searchParams.set("limit","100");
+          const oq=new URL("/rest/v1/offline_registrations",base);oq.searchParams.set("select","id,registration_code,team_name,captain_name,status,fee_amount,created_at,event_id,event_mode_id,order_id,user_id,slot_number");oq.searchParams.set("user_id","eq."+user.id);oq.searchParams.set("order","created_at.desc");oq.searchParams.set("limit","100");
           const or=await fetch(oq,{headers:h});if(!or.ok)return json({ok:false,error:"Gagal memuat riwayat Tour Offline."},502);
           const offline=await or.json(),eventIds=[...new Set(offline.map(x=>x.event_id))],modeIds=[...new Set(offline.map(x=>x.event_mode_id))],orderIds=[...new Set(offline.map(x=>x.order_id))];
           let events=[],modes=[],offlinePayments=[];
           if(eventIds.length){const u=new URL("/rest/v1/offline_events",base);u.searchParams.set("select","id,title,event_date,location");u.searchParams.set("id","in.("+eventIds.join(",")+")");const r=await fetch(u,{headers:h});if(r.ok)events=await r.json();}
           if(modeIds.length){const u=new URL("/rest/v1/offline_event_modes",base);u.searchParams.set("select","id,mode,whatsapp_group_url");u.searchParams.set("id","in.("+modeIds.join(",")+")");const r=await fetch(u,{headers:h});if(r.ok)modes=await r.json();}
-          if(orderIds.length){const u=new URL("/rest/v1/offline_payments",base);u.searchParams.set("select","order_id,status,total_amount,paid_at,created_at");u.searchParams.set("order_id","in.("+orderIds.join(",")+")");const r=await fetch(u,{headers:h});if(r.ok)offlinePayments=await r.json();}
+          if(orderIds.length){const u=new URL("/rest/v1/offline_payments",base);u.searchParams.set("select","order_id,status,total_amount,paid_at,created_at,provider_reference,invoice_code,amount,qris_payload,expires_at,slot_count");u.searchParams.set("order_id","in.("+orderIds.join(",")+")");const r=await fetch(u,{headers:h});if(r.ok)offlinePayments=await r.json();}
           const sessionIds=[...new Set(registrations.map(x=>x.session_id))];let sessionGroups=[];if(sessionIds.length){const gu=new URL("/rest/v1/session_private_details",base);gu.searchParams.set("select","session_id,whatsapp_group_url");gu.searchParams.set("session_id","in.("+sessionIds.join(",")+")");const gr=await fetch(gu,{headers:h});if(gr.ok)sessionGroups=await gr.json();}const sessionGroupMap=Object.fromEntries(sessionGroups.map(x=>[x.session_id,x.whatsapp_group_url]));
           const eventMap=Object.fromEntries(events.map(x=>[x.id,x])),modeMap=Object.fromEntries(modes.map(x=>[x.id,x])),offlinePayMap=Object.fromEntries(offlinePayments.map(x=>[x.order_id,x]));
-          return json({ok:true,profile:{id:user.id,email:user.email,fullName:user.user_metadata?.full_name||"",whatsapp:user.user_metadata?.whatsapp||"",emailVerifiedAt:user.email_confirmed_at,createdAt:user.created_at},scrimOnline:registrations.map(x=>({...x,session:sessionMap[x.session_id]||null,whatsappGroupUrl:sessionGroupMap[x.session_id]||null,payment:payMap[x.id]||null})),offline:offline.map(x=>({...x,event:eventMap[x.event_id]||null,mode:modeMap[x.event_mode_id]?.mode||null,whatsappGroupUrl:modeMap[x.event_mode_id]?.whatsapp_group_url||null,payment:offlinePayMap[x.order_id]||null}))});
+          return json({ok:true,profile:{id:user.id,email:user.email,fullName:user.user_metadata?.full_name||"",whatsapp:user.user_metadata?.whatsapp||"",emailVerifiedAt:user.email_confirmed_at,createdAt:user.created_at},scrimOnline:registrations.map(x=>({...x,session:sessionMap[x.session_id]||null,whatsappGroupUrl:sessionGroupMap[x.session_id]||null,payment:payMap[x.id]||null})),offline:offline.map(x=>({...x,event:eventMap[x.event_id]||null,mode:modeMap[x.event_mode_id]?.mode||null,whatsappGroupUrl:modeMap[x.event_mode_id]?.whatsapp_group_url||null,payment:offlinePayMap[x.order_id]||null,slotCount:offlinePayMap[x.order_id]?.slot_count||offline.filter(y=>y.order_id===x.order_id).length}))});
         }catch(e){return json({ok:false,error:String(e?.message||e)},502);}
       }
 
