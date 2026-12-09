@@ -472,23 +472,36 @@ export default {
             return json({ok:true,participants:registrations.map(x=>({...x,team:teamMap[x.team_id]||null,session:sessionMap[x.session_id]||null}))});
           }
           if (url.pathname === "/api/owner/payments" && request.method === "GET") {
-            const q=new URL("/rest/v1/payment_transactions",ctx.supabaseUrl);
-            q.searchParams.set("select","id,registration_id,provider,provider_reference,amount,status,created_at,paid_at");
-            q.searchParams.set("order","created_at.desc");q.searchParams.set("limit","200");
-            const r=await fetch(q,{headers,signal:AbortSignal.timeout(10000)});
-            if(!r.ok){const detail=await r.text();return json({ok:false,error:"Gagal mengambil pembayaran: "+detail.slice(0,500)},502);}
-            const payments=await r.json();
-            const ids=[...new Set(payments.map(x=>x.registration_id).filter(Boolean))];
-            let registrations=[];
-            if(ids.length){
-              const u=new URL("/rest/v1/registrations",ctx.supabaseUrl);
-              u.searchParams.set("select","id,registration_code,team_id");u.searchParams.set("id","in.("+ids.join(",")+")");
-              const rr=await fetch(u,{headers,signal:AbortSignal.timeout(10000)});
-              if(!rr.ok)throw new Error("Gagal mengambil kode pendaftaran terkait pembayaran");
-              registrations=await rr.json();
-            }
+            const [txRes,offlineRes]=await Promise.all([
+              fetch(new URL("/rest/v1/payment_transactions?select=id,registration_id,provider,provider_reference,amount,status,created_at,paid_at&order=created_at.desc&limit=1000",ctx.supabaseUrl),{headers,signal:AbortSignal.timeout(12000)}),
+              fetch(new URL("/rest/v1/offline_payments?select=id,order_id,provider,provider_reference,amount,total_amount,status,created_at,paid_at&order=created_at.desc&limit=1000",ctx.supabaseUrl),{headers,signal:AbortSignal.timeout(12000)})
+            ]);
+            if(!txRes.ok){const detail=await txRes.text();return json({ok:false,error:"Gagal mengambil pembayaran SWEBE PAY: "+detail.slice(0,350)},502);}
+            if(!offlineRes.ok){const detail=await offlineRes.text();return json({ok:false,error:"Gagal mengambil pembayaran Tour Offline: "+detail.slice(0,350)},502);}
+            const [txRows,offlineRows]=await Promise.all([txRes.json(),offlineRes.json()]);
+            const registrationIds=[...new Set(txRows.map(x=>x.registration_id).filter(Boolean))];
+            const orderIds=[...new Set(offlineRows.map(x=>x.order_id).filter(Boolean))];
+            const fetchIn=async(table,select,field,ids)=>{
+              if(!ids.length)return [];
+              const q=new URL("/rest/v1/"+table,ctx.supabaseUrl);q.searchParams.set("select",select);q.searchParams.set(field,"in.("+ids.join(",")+")");q.searchParams.set("limit","1000");
+              const r=await fetch(q,{headers,signal:AbortSignal.timeout(10000)});if(!r.ok)throw new Error("Gagal mengambil detail "+table);return r.json();
+            };
+            const [registrations,offlineRegistrations]=await Promise.all([
+              fetchIn("registrations","id,registration_code,team_id","id",registrationIds),
+              fetchIn("offline_registrations","id,registration_code,team_name,captain_name,event_id,order_id","order_id",orderIds)
+            ]);
             const regMap=Object.fromEntries(registrations.map(x=>[x.id,x]));
-            return json({ok:true,payments:payments.map(x=>({...x,registration:regMap[x.registration_id]||null}))});
+            const offlineByOrder={};for(const row of offlineRegistrations)(offlineByOrder[row.order_id]??=[]).push(row);
+            const eventIds=[...new Set(offlineRegistrations.map(x=>x.event_id).filter(Boolean))];
+            const events=await fetchIn("offline_events","id,event_name","id",eventIds);
+            const eventMap=Object.fromEntries(events.map(x=>[x.id,x.event_name]));
+            const scrim=txRows.map(x=>({...x,source:"scrim",source_label:"Scrim / FT SWEBE",code:regMap[x.registration_id]?.registration_code||"—",detail:"Pendaftaran Scrim"}));
+            const offline=offlineRows.map(x=>({...x,source:"offline",source_label:"Tour Offline",code:(offlineByOrder[x.order_id]||[])[0]?.registration_code||"—",detail:eventMap[(offlineByOrder[x.order_id]||[])[0]?.event_id]||"Pendaftaran Tour Offline",amount:Number(x.total_amount??x.amount??0)}));
+            const payments=[...scrim,...offline].sort((a,b)=>Date.parse(b.paid_at||b.created_at||0)-Date.parse(a.paid_at||a.created_at||0));
+            const paid=payments.filter(x=>String(x.status).toLowerCase()==="paid");
+            const today=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Jakarta",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+            const todayPaid=paid.filter(x=>x.paid_at&&new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Jakarta",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(x.paid_at))===today);
+            return json({ok:true,payments,today:{date:today,count:todayPaid.length,total:todayPaid.reduce((n,x)=>n+Number(x.amount||0),0)},totals:{all:payments.length,paid:paid.length,pending:payments.filter(x=>x.status==="pending").length,amount:paid.reduce((n,x)=>n+Number(x.amount||0),0)},sources:{scrim:scrim.length,offline:offline.length}});
           }
           if (url.pathname === "/api/owner/members" && request.method === "GET") {
             if(ctx.staff.role!=="owner")return json({ok:false,error:"Hanya Owner yang dapat mengelola Member."},403);
