@@ -12,7 +12,7 @@ export default function OfflinePublicEvents(){
  const [layout,setLayout]=useState({desktop:3,mobile:3});
  const [selected,setSelected]=useState(null),[mode,setMode]=useState(null),[team,setTeam]=useState(""),[captain,setCaptain]=useState(""),[wa,setWa]=useState(""),[slots,setSlots]=useState(1);
  const [busy,setBusy]=useState(false),[posterPreview,setPosterPreview]=useState(null),[message,setMessage]=useState(""),[order,setOrder]=useState(null),[paid,setPaid]=useState(false),[group,setGroup]=useState(null),[paymentStatus,setPaymentStatus]=useState("");
-  const [secondsLeft,setSecondsLeft]=useState(null);
+  const [secondsLeft,setSecondsLeft]=useState(null),[invoice,setInvoice]=useState(null);
  const [expandedEvents,setExpandedEvents]=useState({});
  const load=async()=>{const r=await fetch("/api/public/offline/events",{cache:"no-store"});const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error||"Gagal memuat turnamen.");setEvents(d.events||[]);setLayout(d.layout||{desktop:3,mobile:3});};
  useEffect(()=>{load().catch(e=>setError(e.message)).finally(()=>setLoading(false));},[]);
@@ -22,7 +22,6 @@ export default function OfflinePublicEvents(){
   const countdown=secondsLeft===null?null:`${String(Math.floor(secondsLeft/60)).padStart(2,"0")}:${String(secondsLeft%60).padStart(2,"0")}`;
  const begin=(event,m)=>{setSelected(event);setMode(m);setSlots(1);setMessage("");setOrder(null);setPaid(false);setGroup(null);};
  const submit=async e=>{e.preventDefault();setBusy(true);setMessage("");try{const auth=await supabase.auth.getSession();const r=await fetch("/api/public/offline/register",{method:"POST",headers:{"content-type":"application/json",...(auth.data.session?{authorization:"Bearer "+auth.data.session.access_token}:{})},body:JSON.stringify({eventId:selected.id,modeId:mode.id,teamName:team,captainName:captain,whatsapp:wa,slots:Number(slots)})});const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error||"Pendaftaran gagal.");setOrder(d.order);setInvoice(d.invoice);}catch(e){setMessage(e.message);}finally{setBusy(false);}};
- const [invoice,setInvoice]=useState(null);
  const close=()=>{setSelected(null);setMode(null);setOrder(null);setInvoice(null);setPaid(false);setMessage("");};
  const dateLabel=d=>{if(!d)return "Tanggal menyusul";const raw=String(d);const parsed=/^\\d{4}-\\d{2}-\\d{2}$/.test(raw)?new Date(raw+"T12:00:00+07:00"):new Date(raw);return Number.isNaN(parsed.getTime())?"Tanggal belum valid":parsed.toLocaleDateString("id-ID",{timeZone:"Asia/Jakarta",day:"numeric",month:"long",year:"numeric"});};
  return <section className="portal-extra section" id="offline"><div className="container">
