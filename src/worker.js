@@ -215,7 +215,7 @@ export default {
         try {
           const base=env.SUPABASE_URL,key=env.SUPABASE_SECRET_KEY;if(!base||!key)return json({ok:false,error:"Server belum dikonfigurasi."},503);
           const h={apikey:key,authorization:"Bearer "+key,"content-type":"application/json"};
-          const makeEventUrl=(withVisibility)=>{const u=new URL("/rest/v1/offline_events",base);u.searchParams.set("select",withVisibility?"id,title,description,poster_url,event_date,location,registration_fee,status,is_homepage_visible,is_archived":"id,title,description,poster_url,event_date,location,registration_fee,status");u.searchParams.set("status","eq.open");if(withVisibility){u.searchParams.set("is_homepage_visible","eq.true");u.searchParams.set("is_archived","eq.false");}u.searchParams.set("order","event_date.asc");return u;};
+          const makeEventUrl=(withVisibility)=>{const u=new URL("/rest/v1/offline_events",base);u.searchParams.set("select",withVisibility?"id,title,description,poster_url,event_date,location,registration_fee,status,is_homepage_visible,is_archived":"id,title,description,poster_url,event_date,location,registration_fee,status");u.searchParams.set("status","eq.open");u.searchParams.set("event_date","gte."+new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Jakarta",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date()));if(withVisibility){u.searchParams.set("is_homepage_visible","eq.true");u.searchParams.set("is_archived","eq.false");}u.searchParams.set("order","event_date.asc");return u;};
           let er=await fetch(makeEventUrl(true),{headers:h});let supportsVisibility=true;
           if(!er.ok){const detail=await er.clone().text();if(/is_homepage_visible|is_archived|column .* does not exist/i.test(detail)){supportsVisibility=false;er=await fetch(makeEventUrl(false),{headers:h});}}
           if(!er.ok)return json({ok:false,error:"Gagal memuat turnamen."},502);
@@ -234,7 +234,7 @@ export default {
           const base=env.SUPABASE_URL,key=env.SUPABASE_SECRET_KEY;if(!base||!key||!env.SWEBE_PAY_API_KEY)return json({ok:false,error:"Konfigurasi pembayaran belum lengkap."},503);
           const b=await request.json(),eventId=String(b.eventId||""),modeId=String(b.modeId||""),team=String(b.teamName||"").trim(),captain=String(b.captainName||"").trim(),wa=String(b.whatsapp||"").trim().replace(/[^0-9+]/g,""),slots=Number(b.slots||1);
           if(!/^[0-9a-f-]{36}$/i.test(eventId)||!/^[0-9a-f-]{36}$/i.test(modeId)||team.length<2||team.length>60||captain.length<2||captain.length>60||wa.replace(/\D/g,"").length<9||wa.length>20||!Number.isSafeInteger(slots)||slots<1||slots>30)return json({ok:false,error:"Periksa data tim dan jumlah slot."},400);
-          const h={apikey:key,authorization:"Bearer "+key,"content-type":"application/json"};let userId=null;const auth=request.headers.get("authorization")||"";
+          const h={apikey:key,authorization:"Bearer "+key,"content-type":"application/json"};const eventCheckUrl=new URL("/rest/v1/offline_events",base);eventCheckUrl.searchParams.set("select","id,status,event_date,is_homepage_visible,is_archived");eventCheckUrl.searchParams.set("id","eq."+eventId);eventCheckUrl.searchParams.set("limit","1");const eventCheckRes=await fetch(eventCheckUrl,{headers:h,signal:AbortSignal.timeout(8000)});if(!eventCheckRes.ok)return json({ok:false,error:"Gagal memeriksa status turnamen."},502);const eventCheck=(await eventCheckRes.json())[0];const jakartaToday=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Jakarta",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());if(!eventCheck||eventCheck.status!=="open"||eventCheck.event_date<jakartaToday||eventCheck.is_homepage_visible===false||eventCheck.is_archived===true)return json({ok:false,error:"Pendaftaran turnamen ini sudah ditutup."},409);let userId=null;const auth=request.headers.get("authorization")||"";
           if(auth.startsWith("Bearer ")){const u=await fetch(new URL("/auth/v1/user",base),{headers:{apikey:key,authorization:auth}});if(!u.ok)return json({ok:false,error:"Sesi login tidak valid."},401);userId=(await u.json()).id;}
           const accessCode=userId?null:Array.from(crypto.getRandomValues(new Uint8Array(12)),x=>x.toString(16).padStart(2,"0")).join("").toUpperCase();
           const accessHash=accessCode?Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(accessCode))),x=>x.toString(16).padStart(2,"0")).join(""):null;
@@ -425,13 +425,13 @@ export default {
             const payRes = await fetch(payUrl, { headers, signal: AbortSignal.timeout(8000) });
             if (!payRes.ok) throw new Error("Gagal membaca pemasukan");
             const payments = await payRes.json();
-            const auditUrl = new URL("/rest/v1/audit_logs", ctx.supabaseUrl);
+            const offlinePayUrl=new URL("/rest/v1/offline_payments",ctx.supabaseUrl);offlinePayUrl.searchParams.set("select","amount,total_amount");offlinePayUrl.searchParams.set("status","eq.paid");const offlinePayRes=await fetch(offlinePayUrl,{headers,signal:AbortSignal.timeout(8000)});if(!offlinePayRes.ok)throw new Error("Gagal membaca pemasukan Tour Offline");const offlinePayments=await offlinePayRes.json();const offlineRevenue=offlinePayments.reduce((sum,p)=>sum+Number(p.total_amount||p.amount||0),0);const auditUrl = new URL("/rest/v1/audit_logs", ctx.supabaseUrl);
             auditUrl.searchParams.set("select","id,action,target_type,created_at");
             auditUrl.searchParams.set("order","created_at.desc");
             auditUrl.searchParams.set("limit","6");
             const auditRes = await fetch(auditUrl, { headers, signal: AbortSignal.timeout(8000) });
             const activity = auditRes.ok ? await auditRes.json() : [];
-            return json({ ok:true, stats:{ participants, activeSessions, paidPayments, revenue:payments.reduce((sum,p)=>sum+Number(p.amount||0),0) }, activity });
+            const ftRevenue=payments.reduce((sum,p)=>sum+Number(p.amount||0),0);return json({ ok:true, stats:{ participants, activeSessions, paidPayments, revenue:ftRevenue+offlineRevenue, ftRevenue, offlineRevenue, offlinePaidPayments:offlinePayments.length }, activity });
           }
           if (url.pathname === "/api/owner/participants" && request.method === "GET") {
             const q = new URL("/rest/v1/registrations", ctx.supabaseUrl);
