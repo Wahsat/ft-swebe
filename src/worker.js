@@ -60,7 +60,7 @@ export default {
           const ofr=await fetch(offlineUrl,{headers,signal:AbortSignal.timeout(10000)});if(!ofr.ok)return json({ok:false,error:"Gagal mencari pembayaran Tour Offline."},502);
           const offlineRows=await ofr.json();if(offlineRows.length>1)return json({ok:false,error:"Referensi pembayaran offline tidak unik."},409);
           if(offlineRows.length===1){
-            const o=offlineRows[0];if(Number(o.total_amount)!==amount)return json({ok:false,error:"Nominal dasar invoice offline tidak cocok."},409);
+            const o=offlineRows[0];if(Number(o.amount)!==amount||Number(o.total_amount)!==totalAmount)return json({ok:false,error:"Nominal invoice offline tidak cocok (amount/total_amount)."},409);
             if(!["pending","paid"].includes(o.status))return json({ok:false,error:"Status pesanan offline tidak valid."},409);
             const paidAt=Number.isNaN(Date.parse(event.data.paid_at))?new Date().toISOString():new Date(event.data.paid_at).toISOString();
             if(o.status==="pending"){const p=new URL("/rest/v1/offline_payments",supabaseUrl);p.searchParams.set("id","eq."+o.id);p.searchParams.set("status","eq.pending");const pr=await fetch(p,{method:"PATCH",headers:{...headers,Prefer:"return=representation"},body:JSON.stringify({status:"paid",paid_at:paidAt})});if(!pr.ok)return json({ok:false,error:"Gagal menandai pembayaran offline lunas."},502);if(!(await pr.json()).length)return json({ok:false,error:"Status pembayaran berubah."},409);}
