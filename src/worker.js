@@ -617,7 +617,7 @@ export default {
           if (url.pathname === "/api/owner/website-settings/config" && request.method === "PUT") {
             if(ctx.staff.role!=="owner")return json({ok:false,error:"Pengaturan website hanya untuk Owner."},403);
             const body=await request.json();
-            const allowed=["brandName","announcementEnabled","announcementTitle","announcementText","showOffline","showScrim","showCommunity","showShop","showAbout","showFT5K","communityBoyolaliUrl","scrimGroupUrl","channelUrl","adminChatUrl","seoTitle","seoDescription","footerText","maintenanceEnabled","maintenanceMessage"];
+            const allowed=["brandName","announcementEnabled","announcementTitle","announcementText","showOffline","showScrim","showCommunity","showShop","showAbout","communityBoyolaliUrl","scrimGroupUrl","channelUrl","adminChatUrl","seoTitle","seoDescription","footerText","maintenanceEnabled","maintenanceMessage"];
             const config={};
             for(const key of allowed){const value=body[key];if(typeof value==="boolean")config[key]=value;else if(typeof value==="string"){if(value.length>2000)return json({ok:false,error:"Teks pengaturan terlalu panjang: "+key},400);config[key]=value.trim();}else return json({ok:false,error:"Nilai pengaturan tidak valid: "+key},400);}
             for(const key of ["communityBoyolaliUrl","scrimGroupUrl","channelUrl","adminChatUrl"]){if(config[key]&&!/^https:\/\//i.test(config[key]))return json({ok:false,error:"Tautan harus menggunakan HTTPS: "+key},400);}
