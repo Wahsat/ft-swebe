@@ -420,18 +420,18 @@ export default {
               count("payment_transactions", { status:"eq.paid" })
             ]);
             const payUrl = new URL("/rest/v1/payment_transactions", ctx.supabaseUrl);
-            payUrl.searchParams.set("select","amount");
+            payUrl.searchParams.set("select","amount,created_at");
             payUrl.searchParams.set("status","eq.paid");
             const payRes = await fetch(payUrl, { headers, signal: AbortSignal.timeout(8000) });
             if (!payRes.ok) throw new Error("Gagal membaca pemasukan");
             const payments = await payRes.json();
-            const offlinePayUrl=new URL("/rest/v1/offline_payments",ctx.supabaseUrl);offlinePayUrl.searchParams.set("select","amount");offlinePayUrl.searchParams.set("status","eq.paid");const offlinePayRes=await fetch(offlinePayUrl,{headers,signal:AbortSignal.timeout(8000)});if(!offlinePayRes.ok)throw new Error("Gagal membaca pemasukan Tour Offline");const offlinePayments=await offlinePayRes.json();const offlineRevenue=offlinePayments.reduce((sum,p)=>sum+Number(p.total_amount||p.amount||0),0);const auditUrl = new URL("/rest/v1/audit_logs", ctx.supabaseUrl);
+            const offlinePayUrl=new URL("/rest/v1/offline_payments",ctx.supabaseUrl);offlinePayUrl.searchParams.set("select","amount,created_at");offlinePayUrl.searchParams.set("status","eq.paid");const offlinePayRes=await fetch(offlinePayUrl,{headers,signal:AbortSignal.timeout(8000)});if(!offlinePayRes.ok)throw new Error("Gagal membaca pemasukan Tour Offline");const offlinePayments=await offlinePayRes.json();const offlineRevenue=offlinePayments.reduce((sum,p)=>sum+Number(p.amount||0),0);const [runningOfflineEvents,closedOfflineEvents,offlineRegistrations]=await Promise.all([count("offline_events",{status:"eq.open",is_archived:"eq.false"}),count("offline_events",{status:"in.(closed,completed)",is_archived:"eq.false"}),count("offline_registrations")]);const monthlyMap=new Map();const monthKey=d=>{const x=new Date(d);return Number.isNaN(x.getTime())?"":new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Jakarta",year:"numeric",month:"2-digit"}).format(x);};const now=new Date();for(let offset=5;offset>=0;offset--){const d=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()-offset,1));const key=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Jakarta",year:"numeric",month:"2-digit"}).format(d);monthlyMap.set(key,{month:key,scrim:0,offline:0,total:0});}for(const p of payments){const key=monthKey(p.created_at);if(monthlyMap.has(key)){const row=monthlyMap.get(key);row.scrim+=Number(p.amount||0);row.total+=Number(p.amount||0);}}for(const p of offlinePayments){const key=monthKey(p.created_at);if(monthlyMap.has(key)){const row=monthlyMap.get(key);row.offline+=Number(p.amount||0);row.total+=Number(p.amount||0);}}const monthlyRevenue=[...monthlyMap.values()];const auditUrl = new URL("/rest/v1/audit_logs", ctx.supabaseUrl);
             auditUrl.searchParams.set("select","id,action,target_type,created_at");
             auditUrl.searchParams.set("order","created_at.desc");
             auditUrl.searchParams.set("limit","6");
             const auditRes = await fetch(auditUrl, { headers, signal: AbortSignal.timeout(8000) });
             const activity = auditRes.ok ? await auditRes.json() : [];
-            const ftRevenue=payments.reduce((sum,p)=>sum+Number(p.amount||0),0);return json({ ok:true, stats:{ participants, activeSessions, paidPayments, revenue:ftRevenue+offlineRevenue, ftRevenue, offlineRevenue, offlinePaidPayments:offlinePayments.length }, activity });
+            const scrimRevenue=payments.reduce((sum,p)=>sum+Number(p.amount||0),0);return json({ ok:true, stats:{ participants, activeSessions, paidPayments, revenue:scrimRevenue+offlineRevenue, scrimRevenue, offlineRevenue, offlinePaidPayments:offlinePayments.length, runningOfflineEvents, closedOfflineEvents, offlineRegistrations }, monthlyRevenue, activity });
           }
           if (url.pathname === "/api/owner/participants" && request.method === "GET") {
             const q = new URL("/rest/v1/registrations", ctx.supabaseUrl);
