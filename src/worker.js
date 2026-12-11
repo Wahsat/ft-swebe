@@ -61,10 +61,10 @@ export default {
           const offlineRows=await ofr.json();if(offlineRows.length>1)return json({ok:false,error:"Referensi pembayaran offline tidak unik."},409);
           if(offlineRows.length===1){
             const o=offlineRows[0];if(Number(o.amount)!==amount||Number(o.total_amount)!==totalAmount)return json({ok:false,error:"Nominal invoice offline tidak cocok (amount/total_amount)."},409);
-            if(!["pending","paid"].includes(o.status))return json({ok:false,error:"Status pesanan offline tidak valid."},409);
+            if(!["pending","paid","expired"].includes(o.status))return json({ok:false,error:"Status pesanan offline tidak valid."},409);
             const paidAt=Number.isNaN(Date.parse(event.data.paid_at))?new Date().toISOString():new Date(event.data.paid_at).toISOString();
-            if(o.status==="pending"){const p=new URL("/rest/v1/offline_payments",supabaseUrl);p.searchParams.set("id","eq."+o.id);p.searchParams.set("status","eq.pending");const pr=await fetch(p,{method:"PATCH",headers:{...headers,Prefer:"return=representation"},body:JSON.stringify({status:"paid",paid_at:paidAt})});if(!pr.ok)return json({ok:false,error:"Gagal menandai pembayaran offline lunas."},502);if(!(await pr.json()).length)return json({ok:false,error:"Status pembayaran berubah."},409);}
-            const r=new URL("/rest/v1/offline_registrations",supabaseUrl);r.searchParams.set("order_id","eq."+o.order_id);r.searchParams.set("status","eq.pending");const cr=await fetch(r,{method:"PATCH",headers:{...headers,Prefer:"return=representation"},body:JSON.stringify({status:"confirmed"})});if(!cr.ok)return json({ok:false,error:"Pembayaran offline tercatat tetapi konfirmasi slot gagal."},502);
+            if(o.status!=="paid"){const p=new URL("/rest/v1/offline_payments",supabaseUrl);p.searchParams.set("id","eq."+o.id);p.searchParams.set("status","in.(pending,expired)");const pr=await fetch(p,{method:"PATCH",headers:{...headers,Prefer:"return=representation"},body:JSON.stringify({status:"paid",paid_at:paidAt})});if(!pr.ok)return json({ok:false,error:"Gagal menandai pembayaran offline lunas."},502);if(!(await pr.json()).length)return json({ok:false,error:"Status pembayaran berubah."},409);}
+            const r=new URL("/rest/v1/offline_registrations",supabaseUrl);r.searchParams.set("order_id","eq."+o.order_id);r.searchParams.set("status","in.(pending,expired)");const cr=await fetch(r,{method:"PATCH",headers:{...headers,Prefer:"return=representation"},body:JSON.stringify({status:"confirmed"})});if(!cr.ok)return json({ok:false,error:"Pembayaran offline tercatat tetapi konfirmasi slot gagal."},502);
             if(!(await cr.json()).length){const v=new URL("/rest/v1/offline_registrations",supabaseUrl);v.searchParams.set("select","id,status");v.searchParams.set("order_id","eq."+o.order_id);const vr=await fetch(v,{headers});const rows=vr.ok?await vr.json():[];if(!rows.length||rows.some(x=>x.status!=="confirmed"))return json({ok:false,error:"Konfirmasi slot offline belum lengkap."},502);}
             return json({ok:true,paid:true,order_id:o.order_id,type:"offline"});
           }
@@ -202,6 +202,34 @@ export default {
         if (!rows[0] || !["owner","admin"].includes(rows[0].role)) return { error: json({ ok:false, error:"Akses khusus Owner dan Admin." }, 403) };
         return { supabaseUrl, secretKey, accessToken, user, staff: rows[0] };
       };
+      const syncExpiredOfflinePayments = async (base,key) => {
+        const headers={apikey:key,authorization:"Bearer "+key,"content-type":"application/json"};
+        const q=new URL("/rest/v1/offline_payments",base);
+        q.searchParams.set("select","id,order_id,expires_at,status");
+        q.searchParams.set("status","eq.pending");
+        q.searchParams.set("expires_at","lte."+new Date().toISOString());
+        q.searchParams.set("limit","500");
+        const response=await fetch(q,{headers,signal:AbortSignal.timeout(10000)});
+        if(!response.ok)throw new Error("Gagal memeriksa invoice Tour Offline yang kedaluwarsa.");
+        const rows=await response.json();
+        for(const payment of rows){
+          if(!payment.expires_at||Date.parse(payment.expires_at)>Date.now())continue;
+          const patch=new URL("/rest/v1/offline_payments",base);
+          patch.searchParams.set("id","eq."+payment.id);
+          patch.searchParams.set("status","eq.pending");
+          const updated=await fetch(patch,{method:"PATCH",headers:{...headers,Prefer:"return=representation"},body:JSON.stringify({status:"expired"}),signal:AbortSignal.timeout(10000)});
+          if(!updated.ok)throw new Error("Gagal memperbarui status invoice kedaluwarsa.");
+          const changed=await updated.json();
+          if(!changed.length)continue;
+          const registrations=new URL("/rest/v1/offline_registrations",base);
+          registrations.searchParams.set("order_id","eq."+payment.order_id);
+          registrations.searchParams.set("status","eq.pending");
+          const released=await fetch(registrations,{method:"PATCH",headers:{...headers,Prefer:"return=minimal"},body:JSON.stringify({status:"expired"}),signal:AbortSignal.timeout(10000)});
+          if(!released.ok)throw new Error("Invoice expired, tetapi status slot gagal diperbarui.");
+        }
+        return rows.length;
+      };
+
       if (url.pathname === "/api/public/portal-settings" && request.method === "GET") {
         try {
           const base=env.SUPABASE_URL,key=env.SUPABASE_SECRET_KEY;if(!base||!key)return json({ok:false,error:"Server belum dikonfigurasi."},503);
@@ -212,6 +240,7 @@ export default {
         } catch(e){return json({ok:false,error:"Konfigurasi portal tidak tersedia."},502);}
       }
       if (url.pathname === "/api/public/offline/events" && request.method === "GET") {
+          await syncExpiredOfflinePayments(base,key);
         try {
           const base=env.SUPABASE_URL,key=env.SUPABASE_SECRET_KEY;if(!base||!key)return json({ok:false,error:"Server belum dikonfigurasi."},503);
           const h={apikey:key,authorization:"Bearer "+key,"content-type":"application/json"};
@@ -460,6 +489,7 @@ export default {
       }
 
       if (url.pathname === "/api/guest/history" && request.method === "POST") {
+          await syncExpiredOfflinePayments(env.SUPABASE_URL,env.SUPABASE_SECRET_KEY);
         try {
           const base=env.SUPABASE_URL,key=env.SUPABASE_SECRET_KEY,body=await request.json();
           const code=String(body.accessCode||"").trim().toUpperCase();
@@ -523,6 +553,7 @@ export default {
       }
 
       if (url.pathname === "/api/member/history" && request.method === "GET") {
+          await syncExpiredOfflinePayments(env.SUPABASE_URL,env.SUPABASE_SECRET_KEY);
         try {
           const base=env.SUPABASE_URL,key=env.SUPABASE_SECRET_KEY,auth=request.headers.get("authorization")||"";
           if(!base||!key||!auth.startsWith("Bearer "))return json({ok:false,error:"Silakan masuk sebagai Member."},401);
@@ -952,6 +983,7 @@ export default {
             return json({ok:true});
           }
           if (url.pathname === "/api/owner/offline/registrations" && request.method === "GET") {
+             await syncExpiredOfflinePayments(ctx.supabaseUrl,ctx.secretKey);
             const q=new URL("/rest/v1/offline_registrations",ctx.supabaseUrl);q.searchParams.set("select","*");q.searchParams.set("order","created_at.desc");q.searchParams.set("limit","500");
             if(url.searchParams.get("eventId"))q.searchParams.set("event_id","eq."+url.searchParams.get("eventId"));
             if(url.searchParams.get("mode"))q.searchParams.set("event_mode_id","eq."+url.searchParams.get("mode"));
@@ -965,6 +997,7 @@ export default {
             return json({ok:true,registrations:rows.map(x=>({...x,mode:modeMap[x.event_mode_id]||"—",payment:payMap[x.order_id]||null}))});
           }
           if (url.pathname === "/api/owner/offline/payments" && request.method === "GET") {
+             await syncExpiredOfflinePayments(ctx.supabaseUrl,ctx.secretKey);
             const q=new URL("/rest/v1/offline_payments",ctx.supabaseUrl);q.searchParams.set("select","*");q.searchParams.set("order","created_at.desc");q.searchParams.set("limit","500");
             if(url.searchParams.get("eventId"))q.searchParams.set("event_id","eq."+url.searchParams.get("eventId"));
             const r=await fetch(q,{headers,signal:AbortSignal.timeout(10000)});if(!r.ok)return json({ok:false,error:"Gagal memuat pembayaran offline: "+(await r.text()).slice(0,400)},502);
