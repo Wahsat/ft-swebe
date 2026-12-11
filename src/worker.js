@@ -245,9 +245,9 @@ export default {
         } catch(e){return json({ok:false,error:"Konfigurasi portal tidak tersedia."},502);}
       }
       if (url.pathname === "/api/public/offline/events" && request.method === "GET") {
-          await syncExpiredOfflinePayments(base,key);
         try {
           const base=env.SUPABASE_URL,key=env.SUPABASE_SECRET_KEY;if(!base||!key)return json({ok:false,error:"Server belum dikonfigurasi."},503);
+          await syncExpiredOfflinePayments(base,key);
           const h={apikey:key,authorization:"Bearer "+key,"content-type":"application/json"};
           const makeEventUrl=(withVisibility)=>{const u=new URL("/rest/v1/offline_events",base);u.searchParams.set("select",withVisibility?"id,title,description,poster_url,event_date,location,registration_fee,status,is_homepage_visible,is_archived":"id,title,description,poster_url,event_date,location,registration_fee,status");u.searchParams.set("status","eq.open");u.searchParams.set("event_date","gte."+new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Jakarta",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date()));if(withVisibility){u.searchParams.set("is_homepage_visible","eq.true");u.searchParams.set("is_archived","eq.false");}u.searchParams.set("order","event_date.asc");return u;};
           let er=await fetch(makeEventUrl(true),{headers:h});let supportsVisibility=true;
