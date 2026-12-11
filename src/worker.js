@@ -206,26 +206,31 @@ export default {
         const headers={apikey:key,authorization:"Bearer "+key,"content-type":"application/json"};
         const q=new URL("/rest/v1/offline_payments",base);
         q.searchParams.set("select","id,order_id,expires_at,status");
-        q.searchParams.set("status","eq.pending");
+        q.searchParams.set("status","in.(pending,expired)");
         q.searchParams.set("expires_at","lte."+new Date().toISOString());
         q.searchParams.set("limit","500");
         const response=await fetch(q,{headers,signal:AbortSignal.timeout(10000)});
         if(!response.ok)throw new Error("Gagal memeriksa invoice Tour Offline yang kedaluwarsa.");
         const rows=await response.json();
         for(const payment of rows){
-          if(!payment.expires_at||Date.parse(payment.expires_at)>Date.now())continue;
-          const patch=new URL("/rest/v1/offline_payments",base);
-          patch.searchParams.set("id","eq."+payment.id);
-          patch.searchParams.set("status","eq.pending");
-          const updated=await fetch(patch,{method:"PATCH",headers:{...headers,Prefer:"return=representation"},body:JSON.stringify({status:"expired"}),signal:AbortSignal.timeout(10000)});
-          if(!updated.ok)throw new Error("Gagal memperbarui status invoice kedaluwarsa.");
-          const changed=await updated.json();
-          if(!changed.length)continue;
-          const registrations=new URL("/rest/v1/offline_registrations",base);
-          registrations.searchParams.set("order_id","eq."+payment.order_id);
-          registrations.searchParams.set("status","eq.pending");
-          const released=await fetch(registrations,{method:"PATCH",headers:{...headers,Prefer:"return=minimal"},body:JSON.stringify({status:"expired"}),signal:AbortSignal.timeout(10000)});
-          if(!released.ok)throw new Error("Invoice expired, tetapi status slot gagal diperbarui.");
+          const expiry=Date.parse(payment.expires_at||"");
+          if(!Number.isFinite(expiry)||expiry>Date.now())continue;
+          if(payment.status==="pending"){
+            const patch=new URL("/rest/v1/offline_payments",base);
+            patch.searchParams.set("id","eq."+payment.id);
+            patch.searchParams.set("status","eq.pending");
+            const updated=await fetch(patch,{method:"PATCH",headers:{...headers,Prefer:"return=representation"},body:JSON.stringify({status:"expired"}),signal:AbortSignal.timeout(10000)});
+            if(!updated.ok)throw new Error("Gagal memperbarui status invoice kedaluwarsa.");
+          }
+          // Keep the slot reserved for the 15-minute reconciliation window.
+          // A late, verified PAID webhook can still restore the registration.
+          if(expiry+15*60*1000<=Date.now()){
+            const registrations=new URL("/rest/v1/offline_registrations",base);
+            registrations.searchParams.set("order_id","eq."+payment.order_id);
+            registrations.searchParams.set("status","eq.pending");
+            const released=await fetch(registrations,{method:"PATCH",headers:{...headers,Prefer:"return=minimal"},body:JSON.stringify({status:"expired"}),signal:AbortSignal.timeout(10000)});
+            if(!released.ok)throw new Error("Masa rekonsiliasi berakhir, tetapi status slot gagal diperbarui.");
+          }
         }
         return rows.length;
       };
