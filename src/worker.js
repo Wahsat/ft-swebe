@@ -222,15 +222,15 @@ export default {
             const updated=await fetch(patch,{method:"PATCH",headers:{...headers,Prefer:"return=representation"},body:JSON.stringify({status:"expired"}),signal:AbortSignal.timeout(10000)});
             if(!updated.ok)throw new Error("Gagal memperbarui status invoice kedaluwarsa.");
           }
-          // Keep the slot reserved for the 15-minute reconciliation window.
-          // A late, verified PAID webhook can still restore the registration.
-          if(expiry+15*60*1000<=Date.now()){
-            const registrations=new URL("/rest/v1/offline_registrations",base);
-            registrations.searchParams.set("order_id","eq."+payment.order_id);
-            registrations.searchParams.set("status","eq.pending");
-            const released=await fetch(registrations,{method:"PATCH",headers:{...headers,Prefer:"return=minimal"},body:JSON.stringify({status:"expired"}),signal:AbortSignal.timeout(10000)});
-            if(!released.ok)throw new Error("Masa rekonsiliasi berakhir, tetapi status slot gagal diperbarui.");
-          }
+          // Release capacity immediately when the invoice expires.
+          // The payment's amount reservation/reconciliation remains a separate process.
+          // A verified late PAID webhook or owner manual confirmation can restore it,
+          // subject to the capacity check in owner_confirm_offline_payment.
+          const registrations=new URL("/rest/v1/offline_registrations",base);
+          registrations.searchParams.set("order_id","eq."+payment.order_id);
+          registrations.searchParams.set("status","eq.pending");
+          const released=await fetch(registrations,{method:"PATCH",headers:{...headers,Prefer:"return=minimal"},body:JSON.stringify({status:"expired"}),signal:AbortSignal.timeout(10000)});
+          if(!released.ok)throw new Error("Invoice expired, tetapi status slot gagal diperbarui.");
         }
         return rows.length;
       };
@@ -913,6 +913,7 @@ export default {
             return json({ok:true,url:publicUrl,path:key},201);
           }
           if (url.pathname === "/api/owner/offline/events" && request.method === "GET") {
+            await syncExpiredOfflinePayments(ctx.supabaseUrl,ctx.secretKey);
             const q=new URL("/rest/v1/offline_events",ctx.supabaseUrl);
             q.searchParams.set("select","*"); q.searchParams.set("order","created_at.desc"); q.searchParams.set("limit","100");
             const r=await fetch(q,{headers,signal:AbortSignal.timeout(10000)});
