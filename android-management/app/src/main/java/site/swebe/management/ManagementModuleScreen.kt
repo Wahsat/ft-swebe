@@ -99,7 +99,7 @@ fun ManagementModuleScreen(
     LaunchedEffect(title, session.accessToken) {
         while (isActive) {
             delay(30_000)
-            refresh()
+            if (!realtimeConnected) refresh()
         }
     }
 
@@ -296,7 +296,7 @@ private fun SessionContent(session: StaffSession, data: JSONObject, onChanged: (
     var waData by remember { mutableStateOf(JSONObject()) }
     var participantsData by remember { mutableStateOf(JSONObject()) }
     var waLoading by remember { mutableStateOf(true) }
-    LaunchedEffect(session.accessToken) {
+    LaunchedEffect(session.accessToken, data) {
         waLoading = true
         val results = withContext(Dispatchers.IO) {
             val wa = runCatching { ManagementApi.get(session.accessToken, "/api/owner/whatsapp") }
@@ -369,7 +369,7 @@ private fun OfflineContent(session: StaffSession, data: JSONObject, onChanged: (
     var registrationsData by remember { mutableStateOf(JSONObject()) }
     var paymentsData by remember { mutableStateOf(JSONObject()) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(session.accessToken) {
+    LaunchedEffect(session.accessToken, data) {
         val result = withContext(Dispatchers.IO) {
             runCatching { ManagementApi.get(session.accessToken, "/api/owner/offline/registrations") } to
                 runCatching { ManagementApi.get(session.accessToken, "/api/owner/offline/payments") }
