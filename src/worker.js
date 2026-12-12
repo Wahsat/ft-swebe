@@ -333,18 +333,6 @@ export default {
         }catch(e){return json({ok:false,error:String(e?.message||e)},502);}
       }
 
-      if (url.pathname === "/api/public/offline/settlement-checkout" && request.method === "POST") {
-        try {
-          const base=env.SUPABASE_URL,key=env.SUPABASE_SECRET_KEY,body=await request.json(),orderId=String(body.orderId||""),code=String(body.accessCode||"").trim().toUpperCase();
-          if(!base||!key||!env.SWEBE_PAY_API_KEY||!/^[0-9a-f-]{36}$/i.test(orderId)||!/^[A-F0-9]{18,24}$/.test(code))return json({ok:false,error:"Kode pesanan atau kode akses Guest tidak valid."},400);
-          const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(code))),b=>b.toString(16).padStart(2,"0")).join("");
-          const h={apikey:key,authorization:"Bearer "+key,"content-type":"application/json"},own=new URL("/rest/v1/offline_payments",base);own.searchParams.set("select","order_id");own.searchParams.set("order_id","eq."+orderId);own.searchParams.set("access_code_hash","eq."+hash);own.searchParams.set("limit","1");
-          const ownR=await fetch(own,{headers:h,signal:AbortSignal.timeout(8000)});if(!ownR.ok||!(await ownR.json()).length)return json({ok:false,error:"Pesanan tidak ditemukan untuk kode Guest ini."},404);
-          const result=await createOfflineSettlementInvoice({base,key,gatewayKey:env.SWEBE_PAY_API_KEY,orderId,paymentMethod:body.paymentMethod});
-          return json(result,result.ok?200:409);
-        }catch(e){return json({ok:false,error:String(e?.message||e)},502);}
-      }
-
       if (url.pathname === "/api/public/offline/payment-status" && request.method === "GET") {
         try{
           const base=env.SUPABASE_URL,key=env.SUPABASE_SECRET_KEY,orderId=url.searchParams.get("orderId")||"",guest=url.searchParams.get("guestCode")||"";if(!base||!key||!/^[0-9a-f-]{36}$/i.test(orderId))return json({ok:false,error:"Kode pesanan tidak valid."},400);
@@ -356,9 +344,9 @@ export default {
           const ilr=await fetch(il,{headers:h});if(!ilr.ok)return json({ok:false,error:"Gagal membaca riwayat cicilan."},502);const installments=await ilr.json();
           let paidAmount=0,totalAmount=0,latestPending=null;
           if(installments.length){const rr=new URL("/rest/v1/offline_registrations",base);rr.searchParams.set("select","fee_amount");rr.searchParams.set("order_id","eq."+orderId);const rrr=await fetch(rr,{headers:h});if(!rrr.ok)return json({ok:false,error:"Gagal menghitung total biaya."},502);totalAmount=(await rrr.json()).reduce((s,x)=>s+Number(x.fee_amount||0),0);paidAmount=installments.filter(x=>x.status==="paid").reduce((s,x)=>s+Number(x.amount||0),0);latestPending=[...installments].reverse().find(x=>x.status==="pending")||null;}
-          let mode=null,group=null;if(payment.status==="paid"){const m=new URL("/rest/v1/offline_event_modes",base);m.searchParams.set("select","mode,whatsapp_group_url");m.searchParams.set("id","eq."+payment.event_mode_id);const rows=await (await fetch(m,{headers:h})).json();mode=rows[0]?.mode||null;group=rows[0]?.whatsapp_group_url||null;}
+          let mode=null,group=null;if(payment.status==="paid"||paidAmount>0){const m=new URL("/rest/v1/offline_event_modes",base);m.searchParams.set("select","mode,whatsapp_group_url");m.searchParams.set("id","eq."+payment.event_mode_id);const rows=await (await fetch(m,{headers:h})).json();mode=rows[0]?.mode||null;group=rows[0]?.whatsapp_group_url||null;}
           const r=new URL("/rest/v1/offline_registrations",base);r.searchParams.set("select","registration_code,slot_number,status,team_name");r.searchParams.set("order_id","eq."+orderId);r.searchParams.set("order","slot_number.asc");const registrations=await (await fetch(r,{headers:h})).json();
-          return json({ok:true,paid:payment.status==="paid"||(installments.length>0&&paidAmount>=totalAmount),status:installments.length?(paidAmount>=totalAmount?"paid":paidAmount>0?"dp":"pending"):payment.status,paymentStatus:installments.length?(paidAmount>=totalAmount?"LUNAS":paidAmount>0?"DP · BELUM LUNAS":"BELUM BAYAR"):payment.status,paidAmount,totalAmount,remainingAmount:Math.max(0,totalAmount-paidAmount),installments,mode,whatsappGroupUrl:payment.status==="paid"||paidAmount>=totalAmount?group:null,registrations});
+          const paymentConfirmed=payment.status==="paid"||paidAmount>0;return json({ok:true,paid:paymentConfirmed,fullyPaid:payment.status==="paid"||(installments.length>0&&paidAmount>=totalAmount),status:installments.length?(paidAmount>=totalAmount?"paid":paidAmount>0?"dp":"pending"):payment.status,paymentStatus:installments.length?(paidAmount>=totalAmount?"LUNAS":paidAmount>0?"DP · BELUM LUNAS":"BELUM BAYAR"):payment.status,paidAmount,totalAmount,remainingAmount:Math.max(0,totalAmount-paidAmount),installments,mode,whatsappGroupUrl:paymentConfirmed?group:null,registrations});
         }catch(e){return json({ok:false,error:String(e?.message||e)},502);}
       }
 
