@@ -1,4 +1,5 @@
 name: Android app build
+# CI runs for Android module updates; transient Maven failures are retried below.
 
 on:
   pull_request:
