@@ -69,6 +69,9 @@ object ManagementApi {
     fun post(token: String, path: String, payload: JSONObject): JSONObject =
         request(token, path, "POST", payload)
 
+    fun patch(token: String, path: String, payload: JSONObject): JSONObject =
+        request(token, path, "PATCH", payload)
+
     private fun request(token: String, path: String, method: String, payload: JSONObject?): JSONObject {
         require(path.startsWith("/api/owner/")) { "Endpoint pengelola tidak valid." }
         val builder = Request.Builder().url(WORKER_URL + path)
