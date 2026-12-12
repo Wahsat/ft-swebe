@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { subscribeToSwebeUpdates } from "../lib/realtime.js";
 
 const money = value => "Rp" + Number(value || 0).toLocaleString("id-ID");
 const field = {width:"100%",boxSizing:"border-box",padding:"11px 12px",border:"1px solid #30445b",borderRadius:8,background:"#0a1420",color:"#edf4fb",font:"500 12px Inter,Arial,sans-serif"};
@@ -27,7 +28,7 @@ export default function OfflineTournamentManager({ ownerApi, role }) {
   const loadEvents=async()=>{const r=await ownerApi("/api/owner/offline/events");setEvents(r.events||[]);};
   const loadDetail=async event=>{setSelected(event);const [r,p]=await Promise.all([ownerApi("/api/owner/offline/registrations?eventId="+event.id),ownerApi("/api/owner/offline/payments?eventId="+event.id)]);setRegistrations(r.registrations||[]);setPayments(p.payments||[]);setInstallments(p.installments||[]);};
   useEffect(()=>{loadEvents().catch(e=>setMessage(e.message));},[]);
-  useEffect(()=>{const timer=setInterval(()=>{if(busy||showForm)return;loadEvents().catch(e=>setMessage(e.message));if(selected)loadDetail(selected).catch(e=>setMessage(e.message));},20000);return()=>clearInterval(timer);},[busy,showForm,selected?.id]);
+  useEffect(()=>{const refresh=()=>{if(busy||showForm)return;loadEvents().catch(e=>setMessage(e.message));if(selected)loadDetail(selected).catch(e=>setMessage(e.message));};const unsubscribe=subscribeToSwebeUpdates(({table})=>{if(["offline_events","offline_event_modes","offline_registrations","offline_payments","offline_payment_installments"].includes(table))refresh();});const timer=setInterval(refresh,20000);return()=>{unsubscribe();clearInterval(timer);};},[busy,showForm,selected?.id]);
   const startCreate=()=>{setSelected(null);setForm(blankForm());setEditing(false);setShowForm(true);setMessage("");};
   const startEdit=event=>{const br=event.modes?.find(m=>m.mode==="BR"),cs=event.modes?.find(m=>m.mode==="CS");setSelected(event);setForm({title:event.title,description:event.description||"",posterUrl:event.poster_url||"",eventDate:event.event_date?String(event.event_date).slice(0,10):"",location:event.location||"",registrationFee:String(event.registration_fee),allowDp:!!event.allow_dp,showSlotCounts:event.show_slot_counts!==false,status:event.status,br:!!br,brSlots:String(br?.max_slots||24),brLink:br?.whatsapp_group_url||"",cs:!!cs,csSlots:String(cs?.max_slots||16),csMulti:!!cs?.allow_multi_slot,csMaxPerTeam:String(cs?.max_slots_per_team||1),csLink:cs?.whatsapp_group_url||""});setEditing(true);setShowForm(true);setMessage("");};
   const save=async e=>{e.preventDefault();setBusy(true);setMessage("");try{
