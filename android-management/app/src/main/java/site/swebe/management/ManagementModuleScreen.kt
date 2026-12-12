@@ -106,7 +106,7 @@ fun ManagementModuleScreen(
                 "Admin & Hak Akses" -> AdminContent(session, payload, onChanged = { notice = it; refreshKey++ })
                 "FT 5K / Tour Online" -> SessionContent(session, payload, onChanged = { notice = it; refreshKey++ })
                 "Tour Offline" -> OfflineContent(session, payload, onChanged = { notice = it; refreshKey++ })
-                "SWEBE PAY" -> PaymentContent(payload)
+                "SWEBE PAY" -> PaymentContent(session, payload, onChanged = { notice = it; refreshKey++ })
                 "Laporan & Analitik" -> OverviewContent(payload)
                 "Notifikasi" -> ActivityContent(payload)
                 "PAY Bridge" -> PlaceholderContent(
@@ -195,6 +195,14 @@ private fun MemberContent(session: StaffSession, data: JSONObject, onChanged: (S
                 Text(member.optString("fullName").ifBlank { "Member" }, color = ModuleWhite, fontWeight = FontWeight.Bold)
                 Text(email, color = ModuleMuted, fontSize = 11.sp)
                 Text(if (active) "Aktif" else "Dinonaktifkan", color = if (active) ModuleGreen else ModuleRed, fontSize = 10.sp)
+                TextButton(onClick = {
+                    scope.launch {
+                        val result = runCatching { withContext(Dispatchers.IO) {
+                            ManagementApi.post(session.accessToken, "/api/owner/members/reset-password", JSONObject().put("email", email))
+                        } }
+                        onChanged(result.fold({ "Permintaan reset password dikirim jika email terdaftar." }, { it.message ?: "Gagal mengirim reset password." }))
+                    }
+                }) { Text("Kirim reset password", color = ModuleBlue, fontSize = 10.sp) }
                 TextButton(onClick = {
                     scope.launch {
                         val result = runCatching { withContext(Dispatchers.IO) { ManagementApi.patch(session.accessToken, "/api/owner/members", JSONObject().put("userId", id).put("isActive", !active)) } }
@@ -350,8 +358,9 @@ private fun OfflineContent(session: StaffSession, data: JSONObject, onChanged: (
 }
 
 @Composable
-private fun PaymentContent(data: JSONObject) {
+private fun PaymentContent(session: StaffSession, data: JSONObject, onChanged: (String) -> Unit) {
     val rows = remember(data) { data.optJSONArray("payments") ?: JSONArray() }
+    val scope = rememberCoroutineScope()
     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().weight(1f)) {
         item { Text("Riwayat transaksi: ${rows.length()}", color = ModuleWhite, fontWeight = FontWeight.Bold) }
         items(rows.length()) { index ->
@@ -361,6 +370,16 @@ private fun PaymentContent(data: JSONObject) {
                 Text("Kode: ${row.optString("code")} • ${row.optString("status")}", color = ModuleMuted, fontSize = 11.sp)
                 Text("Rp ${row.optString("amount")}", color = ModuleGreen, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Text(row.optString("created_at"), color = ModuleMuted, fontSize = 9.sp)
+                if (row.optString("source") == "offline" && row.optString("status").lowercase() == "pending") {
+                    TextButton(onClick = {
+                        scope.launch {
+                            val result = runCatching { withContext(Dispatchers.IO) {
+                                ManagementApi.post(session.accessToken, "/api/owner/offline/payments/manual-confirm", JSONObject().put("orderId", row.optString("order_id")))
+                            } }
+                            onChanged(result.fold({ "Pembayaran offline dikonfirmasi." }, { it.message ?: "Konfirmasi gagal." }))
+                        }
+                    }) { Text("Konfirmasi manual (Owner)", color = ModuleBlue) }
+                }
             }
         }
         if (rows.length() == 0) item { Text("Belum ada transaksi.", color = ModuleMuted) }
