@@ -60,3 +60,5 @@ jobs:
           retention-days: 14
 
 # Re-run CI after the Compose compile fix.
+
+# Re-run Android CI after adding the Dashboard coroutine scope.
