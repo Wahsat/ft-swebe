@@ -23,6 +23,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.text.NumberFormat
+import java.util.Locale
 
 private val ModuleNavy = Color(0xFFF4F7FC)
 private val ModulePanel = Color(0xFFFFFFFF)
@@ -475,7 +477,6 @@ private fun OfflineContent(session: StaffSession, data: JSONObject, onChanged: (
                     Text("Event Tour Offline", color = ModuleWhite, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                     Text("${events.length()} event tersimpan", color = ModuleMuted, fontSize = 11.sp)
                 }
-                TextButton(onClick = onChanged.let { { it("Memuat ulang data event…") } }) { Text("Daftar event", color = ModuleBlue) }
             }
         }
         if (events.length() == 0) {
