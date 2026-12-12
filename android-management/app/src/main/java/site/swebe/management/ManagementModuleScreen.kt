@@ -131,24 +131,26 @@ fun ManagementModuleScreen(
                 CircularProgressIndicator(color = ModuleBlue)
             }
         } else {
-            when (title) {
-                "Pengaturan Website" -> WebsiteSettingsContent(session, payload, onSaved = { notice = it; refreshKey++ })
-                "Manajemen Member" -> MemberContent(session, payload, onChanged = { notice = it; refreshKey++ })
-                "Admin & Hak Akses" -> AdminContent(session, payload, onChanged = { notice = it; refreshKey++ })
-                "FT 5K / Tour Online" -> SessionContent(session, payload, onChanged = { notice = it; refreshKey++ })
-                "Tour Offline" -> OfflineContent(session, payload, onChanged = { notice = it; refreshKey++ })
-                "SWEBE PAY" -> PaymentContent(session, payload, onChanged = { notice = it; refreshKey++ })
-                "Laporan & Analitik" -> OverviewContent(payload)
-                "Notifikasi" -> ActivityContent(payload)
-                "PAY Bridge" -> PlaceholderContent(
-                    "PAY Bridge belum dapat diaktifkan melalui aplikasi.",
-                    "Backend saat ini belum menyediakan endpoint pairing, autentikasi perangkat, atau penerimaan observasi Bridge untuk aplikasi Android. Saya tidak akan menghubungkannya ke tabel secara langsung atau menganggap notifikasi sebagai bukti pembayaran."
-                )
-                "Pembaruan Aplikasi" -> PlaceholderContent(
-                    "Pembaruan aplikasi",
-                    "Pemeriksaan versi dan pemasangan APK bertanda tangan permanen belum diaktifkan. APK debug tidak boleh dipakai sebagai jalur update produksi."
-                )
-                else -> PlaceholderContent("Modul belum tersedia", "Endpoint modul belum dikonfigurasi.")
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                when (title) {
+                    "Pengaturan Website" -> WebsiteSettingsContent(session, payload, onSaved = { notice = it; refreshKey++ })
+                    "Manajemen Member" -> MemberContent(session, payload, onChanged = { notice = it; refreshKey++ })
+                    "Admin & Hak Akses" -> AdminContent(session, payload, onChanged = { notice = it; refreshKey++ })
+                    "FT 5K / Tour Online" -> SessionContent(session, payload, onChanged = { notice = it; refreshKey++ })
+                    "Tour Offline" -> OfflineContent(session, payload, onChanged = { notice = it; refreshKey++ })
+                    "SWEBE PAY" -> PaymentContent(session, payload, onChanged = { notice = it; refreshKey++ })
+                    "Laporan & Analitik" -> OverviewContent(payload)
+                    "Notifikasi" -> ActivityContent(payload)
+                    "PAY Bridge" -> PlaceholderContent(
+                        "PAY Bridge belum dapat diaktifkan melalui aplikasi.",
+                        "Backend saat ini belum menyediakan endpoint pairing, autentikasi perangkat, atau penerimaan observasi Bridge untuk aplikasi Android. Saya tidak akan menghubungkannya ke tabel secara langsung atau menganggap notifikasi sebagai bukti pembayaran."
+                    )
+                    "Pembaruan Aplikasi" -> PlaceholderContent(
+                        "Pembaruan aplikasi",
+                        "Pemeriksaan versi dan pemasangan APK bertanda tangan permanen belum diaktifkan. APK debug tidak boleh dipakai sebagai jalur update produksi."
+                    )
+                    else -> PlaceholderContent("Modul belum tersedia", "Endpoint modul belum dikonfigurasi.")
+                }
             }
         }
     }
