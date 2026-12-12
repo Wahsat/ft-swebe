@@ -520,7 +520,7 @@ private fun ActivityContent(data: JSONObject) {
 
 @Composable
 private fun PlaceholderContent(title: String, detail: String) {
-    Column(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(title, color = ModuleWhite, fontWeight = FontWeight.Bold)
         Text(detail, color = ModuleMuted, fontSize = 12.sp, lineHeight = 18.sp)
     }
