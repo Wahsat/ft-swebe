@@ -38,7 +38,7 @@ object SwebeRealtime {
 
         val listener = object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
-                onConnection(true)
+                onConnection(false)
                 val join = JSONObject()
                     .put("topic", TOPIC)
                     .put("event", "phx_join")
@@ -55,7 +55,13 @@ object SwebeRealtime {
 
             override fun onMessage(webSocket: WebSocket, text: String) {
                 val message = runCatching { JSONObject(text) }.getOrNull() ?: return
-                if (message.optString("event") != "broadcast") return
+                val event = message.optString("event")
+                if (event == "phx_reply") {
+                    val reply = message.optJSONObject("payload")
+                    onConnection(reply?.optString("status") == "ok")
+                    return
+                }
+                if (event != "broadcast") return
                 val payload = message.optJSONObject("payload") ?: return
                 if (payload.optString("event") != "db_change") return
                 val data = payload.optJSONObject("payload") ?: return
