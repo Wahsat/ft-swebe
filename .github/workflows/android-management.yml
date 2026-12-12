@@ -38,7 +38,18 @@ jobs:
           gradle-version: "8.9"
       - name: Build debug APK
         working-directory: android-management
-        run: gradle :app:assembleDebug
+        run: |
+          for attempt in 1 2 3; do
+            echo "Build attempt $attempt/3"
+            if gradle :app:assembleDebug --no-daemon; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Dependency/build request failed; retrying after 25 seconds."
+              sleep 25
+            fi
+          done
+          exit 1
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
