@@ -316,66 +316,7 @@ private fun SimpleModulePage(title: String, modules: List<Module>, open: (Module
 
 @Composable
 private fun ModuleDetail(session: StaffSession, module: Module, back: () -> Unit, modifier: Modifier = Modifier) {
-    val endpoint = ManagementApi.endpointForModule(module.title)
-    var loading by remember(module.title) { mutableStateOf(endpoint != null) }
-    var error by remember(module.title) { mutableStateOf<String?>(null) }
-    var result by remember(module.title) { mutableStateOf<JSONObject?>(null) }
-    val scope = rememberCoroutineScope()
-    fun refresh() {
-        if (endpoint == null) return
-        loading = true
-        error = null
-        scope.launch {
-            runCatching { withContext(Dispatchers.IO) { ManagementApi.get(session.accessToken, endpoint) } }
-                .onSuccess { result = it }
-                .onFailure { error = it.message ?: "Gagal memuat data." }
-            loading = false
-        }
-    }
-    LaunchedEffect(module.title, session.accessToken) { refresh() }
-
-    Column(modifier.fillMaxSize().padding(18.dp)) {
-        Text("‹  Kembali", color = Blue, fontSize = 14.sp, modifier = Modifier.clickable(onClick = back))
-        Spacer(Modifier.height(22.dp))
-        Text(module.icon, color = Purple, fontSize = 34.sp)
-        Text(module.title, color = White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-        Text(module.subtitle, color = Muted, fontSize = 12.sp)
-        Spacer(Modifier.height(16.dp))
-        if (endpoint != null) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(onClick = { refresh() }, enabled = !loading, colors = ButtonDefaults.buttonColors(containerColor = Purple)) {
-                    Text(if (loading) "Memuat…" else "Muat ulang")
-                }
-                Text("Terhubung ke SWEBE API", color = Green, fontSize = 10.sp)
-            }
-            Spacer(Modifier.height(12.dp))
-            when {
-                loading -> Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Blue) }
-                error != null -> Text(error!!, color = Color(0xFFFF8585), fontSize = 12.sp)
-                result != null -> {
-                    Text("Data dari server", color = Green, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(8.dp))
-                    Text(result!!.toString(2), color = White, fontSize = 10.sp, lineHeight = 15.sp)
-                }
-            }
-            if (module.title == "FT 5K / Tour Online") {
-                Spacer(Modifier.height(14.dp))
-                Text("Jadwal sesi dan pengaturan link WhatsApp akan ditambahkan pada kontrol Tour berikutnya.", color = Muted, fontSize = 11.sp)
-            }
-            if (module.title == "PAY Bridge") {
-                Text("Koneksi perangkat Bridge memerlukan layanan Android khusus dan pairing perangkat. Bagian ini belum diaktifkan.", color = Muted, fontSize = 11.sp)
-            }
-        } else {
-            Text(
-                when (module.title) {
-                    "PAY Bridge" -> "Integrasi Bridge belum diaktifkan. Tahap ini memerlukan Notification Listener, pairing perangkat, antrean pengiriman, dan layanan latar Android."
-                    "Pembaruan Aplikasi" -> "Sistem update aman belum diaktifkan. Identitas aplikasi dan kebijakan update sudah disiapkan; distribusi rilis perlu konfigurasi signing."
-                    else -> "Modul ini belum tersedia."
-                },
-                color = Muted, fontSize = 12.sp, lineHeight = 18.sp
-            )
-        }
-    }
+    ManagementModuleScreen(session, module.title, module.subtitle, module.icon, back, modifier)
 }
 
 private fun formatRupiah(value: Long): String =
