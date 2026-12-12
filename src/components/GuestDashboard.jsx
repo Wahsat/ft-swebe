@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 
 const panel={background:"#101b27",border:"1px solid #293b50",borderRadius:14,padding:16,color:"#edf4fb",marginBottom:12};
@@ -13,6 +13,7 @@ export default function GuestDashboard({onClose,onAuthenticated}){
  const status=s=>String(s||"pending").toUpperCase();
  const expired=date=>!!date&&Date.parse(date)<=Date.now();
  const refresh=async()=>{setBusy(true);setError("");try{const r=await fetch("/api/guest/history",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({accessCode:code.trim().toUpperCase()})});const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error||"Gagal memperbarui riwayat.");setData(d);}catch(e){setError(e.message);}finally{setBusy(false);}};
+ useEffect(()=>{if(!data||!code)return;const timer=setInterval(()=>{if(!busy)refresh();},15000);return()=>clearInterval(timer);},[!!data,code,busy]);
  const checkout=async item=>{setBusy(true);setError("");try{const r=await fetch("/api/guest/payment-checkout",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({accessCode:code.trim().toUpperCase(),...(item.orderId?{orderId:item.orderId,...(item.installmentType?{installmentType:item.installmentType}:{})}:{registrationId:item.registrationId})})});const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error||"Invoice tidak dapat dibuka.");setInvoice(d.invoice);}catch(e){setError(e.message);}finally{setBusy(false);}};
  const beginEdit=(type,item)=>{setEditing({type,id:item.id});setForm({teamName:item.team?.team_name||item.team_name||"",captainName:item.team?.captain_name||item.captain_name||"",whatsapp:item.team?.whatsapp||item.whatsapp||""});setError("");};
  const saveEdit=async()=>{if(!editing)return;setBusy(true);setError("");try{const r=await fetch("/api/guest/update-registration",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({accessCode:code.trim().toUpperCase(),type:editing.type,id:editing.id,...form})});const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error||"Gagal menyimpan data.");setEditing(null);await refresh();}catch(e){setError(e.message);}finally{setBusy(false);}};
