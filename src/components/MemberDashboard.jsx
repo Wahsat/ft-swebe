@@ -1,5 +1,6 @@
 import React,{useEffect,useState} from "react";
 import {supabase} from "../lib/supabase.js";
+import {subscribeToSwebeUpdates} from "../lib/realtime.js";
 import {QRCodeSVG} from "qrcode.react";
 const card={background:"linear-gradient(145deg,#122235,#0d1724)",border:"1px solid #2b4057",borderRadius:14,padding:16,color:"#edf4fb"};
 const muted={color:"#91a5ba",fontSize:12};
@@ -15,7 +16,7 @@ export default function MemberDashboard({onClose,onSignOut}){
  const [editing,setEditing]=useState(false),[fullName,setFullName]=useState(""),[whatsapp,setWhatsapp]=useState(""),[saving,setSaving]=useState(false),[message,setMessage]=useState("");
  const [checkout,setCheckout]=useState(null),[checkoutBusy,setCheckoutBusy]=useState(""),[checkoutError,setCheckoutError]=useState(""),[clock,setClock]=useState(Date.now());
  const load=async()=>{setBusy(true);setError("");try{const {data:s}=await supabase.auth.getSession();if(!s.session)throw new Error("Sesi login tidak ditemukan.");const r=await fetch("/api/member/history",{headers:{authorization:"Bearer "+s.session.access_token},cache:"no-store"});const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error||"Gagal memuat akun.");setData(d);setFullName(d.profile.fullName||"");setWhatsapp(d.profile.whatsapp||"");}catch(e){setError(e.message);}finally{setBusy(false);}};
- useEffect(()=>{load();const t=setInterval(()=>setClock(Date.now()),1000);return()=>clearInterval(t);},[]);
+ useEffect(()=>{load();const unsubscribe=subscribeToSwebeUpdates(({table})=>{if(["registrations","payments","offline_registrations","offline_payments","offline_payment_installments"].includes(table))load();});const refreshTimer=setInterval(load,20000);const t=setInterval(()=>setClock(Date.now()),1000);return()=>{unsubscribe();clearInterval(refreshTimer);clearInterval(t);};},[]);
  const date=v=>v?new Date(v).toLocaleString("id-ID",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Jakarta"}):"—";
  const expiryOf=(x,offline)=>offline?x.payment?.expires_at:x.payment_expires_at;
  const canPay=(x,offline)=>String(x.payment?.status||"").toLowerCase()==="pending"&&!!expiryOf(x,offline)&&Date.parse(expiryOf(x,offline))>clock;
