@@ -265,14 +265,21 @@ private fun SessionContent(session: StaffSession, data: JSONObject, onChanged: (
     val rows = remember(data) { data.optJSONArray("sessions") ?: JSONArray() }
     val scope = rememberCoroutineScope()
     var waData by remember { mutableStateOf(JSONObject()) }
+    var participantsData by remember { mutableStateOf(JSONObject()) }
     var waLoading by remember { mutableStateOf(true) }
     LaunchedEffect(session.accessToken) {
         waLoading = true
-        runCatching { withContext(Dispatchers.IO) { ManagementApi.get(session.accessToken, "/api/owner/whatsapp") } }
-            .onSuccess { waData = it }
+        val results = withContext(Dispatchers.IO) {
+            val wa = runCatching { ManagementApi.get(session.accessToken, "/api/owner/whatsapp") }
+            val participants = runCatching { ManagementApi.get(session.accessToken, "/api/owner/participants") }
+            wa to participants
+        }
+        results.first.onSuccess { waData = it }
+        results.second.onSuccess { participantsData = it }
         waLoading = false
     }
     val waRows = waData.optJSONArray("sessions") ?: JSONArray()
+    val participants = participantsData.optJSONArray("participants") ?: JSONArray()
     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxSize()) {
         item { Text("Sesi FT 5K hari operasional", color = ModuleWhite, fontWeight = FontWeight.Bold) }
         items(rows.length()) { index ->
@@ -294,6 +301,17 @@ private fun SessionContent(session: StaffSession, data: JSONObject, onChanged: (
                         }) { Text(mode.uppercase(), color = ModuleBlue, fontSize = 10.sp) }
                     }
                 }
+            }
+        }
+        item { Text("Peserta FT 5K: ${participants.length()}", color = ModuleWhite, fontWeight = FontWeight.Bold) }
+        items(participants.length()) { index ->
+            val row = participants.optJSONObject(index) ?: JSONObject()
+            val team = row.optJSONObject("team") ?: JSONObject()
+            val session = row.optJSONObject("session") ?: JSONObject()
+            Column(Modifier.fillMaxWidth().background(ModulePanel, RoundedCornerShape(12.dp)).padding(12.dp)) {
+                Text(team.optString("team_name").ifBlank { row.optString("registration_code") }, color = ModuleWhite, fontWeight = FontWeight.Bold)
+                Text("Kapten: ${team.optString("captain_name")} • WA: ${team.optString("whatsapp")}", color = ModuleMuted, fontSize = 10.sp)
+                Text("${session.optString("session_name")} • ${row.optString("status")} • Rp ${row.optString("fee_amount")}", color = ModuleBlue, fontSize = 10.sp)
             }
         }
         item { Text(if (waLoading) "Memuat link grup WhatsApp…" else "Pengaturan link WhatsApp", color = ModuleWhite, fontWeight = FontWeight.Bold) }
@@ -319,7 +337,17 @@ private fun SessionContent(session: StaffSession, data: JSONObject, onChanged: (
 @Composable
 private fun OfflineContent(session: StaffSession, data: JSONObject, onChanged: (String) -> Unit) {
     val rows = remember(data) { data.optJSONArray("events") ?: JSONArray() }
+    var registrationsData by remember { mutableStateOf(JSONObject()) }
+    var paymentsData by remember { mutableStateOf(JSONObject()) }
     val scope = rememberCoroutineScope()
+    LaunchedEffect(session.accessToken) {
+        val result = withContext(Dispatchers.IO) {
+            runCatching { ManagementApi.get(session.accessToken, "/api/owner/offline/registrations") } to
+                runCatching { ManagementApi.get(session.accessToken, "/api/owner/offline/payments") }
+        }
+        result.first.onSuccess { registrationsData = it }
+        result.second.onSuccess { paymentsData = it }
+    }
     var title by remember { mutableStateOf("") }
     var date by remember { mutableStateOf("") }
     var location by remember { mutableStateOf("") }
@@ -379,6 +407,24 @@ private fun OfflineContent(session: StaffSession, data: JSONObject, onChanged: (
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = ModulePurple)
             ) { Text(if (creating) "Membuat…" else "Buat turnamen") }
+        }
+        item { Text("Pendaftaran offline", color = ModuleWhite, fontWeight = FontWeight.Bold) }
+        items((registrationsData.optJSONArray("registrations") ?: JSONArray()).length()) { index ->
+            val row = (registrationsData.optJSONArray("registrations") ?: JSONArray()).optJSONObject(index) ?: JSONObject()
+            val payment = row.optJSONObject("payment") ?: JSONObject()
+            Column(Modifier.fillMaxWidth().background(ModulePanel, RoundedCornerShape(12.dp)).padding(12.dp)) {
+                Text(row.optString("team_name").ifBlank { row.optString("registration_code") }, color = ModuleWhite, fontWeight = FontWeight.Bold)
+                Text("${row.optString("captain_name")} • ${row.optString("mode")} • ${row.optString("status")}", color = ModuleMuted, fontSize = 10.sp)
+                Text("Pembayaran: ${payment.optString("status", "belum ada")} • Sisa: Rp ${row.optString("remainingAmount")}", color = ModuleBlue, fontSize = 10.sp)
+            }
+        }
+        item { Text("Pembayaran offline: ${(paymentsData.optJSONArray("payments") ?: JSONArray()).length()}", color = ModuleWhite, fontWeight = FontWeight.Bold) }
+        items((paymentsData.optJSONArray("payments") ?: JSONArray()).length()) { index ->
+            val row = (paymentsData.optJSONArray("payments") ?: JSONArray()).optJSONObject(index) ?: JSONObject()
+            Column(Modifier.fillMaxWidth().background(ModulePanel, RoundedCornerShape(12.dp)).padding(12.dp)) {
+                Text("Invoice ${row.optString("invoice_code", row.optString("order_id"))}", color = ModuleWhite, fontWeight = FontWeight.Bold)
+                Text("Rp ${row.optString("total_amount", row.optString("amount"))} • ${row.optString("status")}", color = ModuleMuted, fontSize = 10.sp)
+            }
         }
         item { Text("Daftar event offline", color = ModuleWhite, fontWeight = FontWeight.Bold) }
         items(rows.length()) { index ->
