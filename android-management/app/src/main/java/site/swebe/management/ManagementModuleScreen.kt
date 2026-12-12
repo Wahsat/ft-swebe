@@ -184,7 +184,7 @@ private fun WebsiteSettingsContent(session: StaffSession, data: JSONObject, onSa
 private fun MemberContent(session: StaffSession, data: JSONObject, onChanged: (String) -> Unit) {
     val rows = remember(data) { data.optJSONArray("members") ?: JSONArray() }
     val scope = rememberCoroutineScope()
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().weight(1f)) {
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxSize()) {
         item { Text("Daftar Member: ${rows.length()}", color = ModuleWhite, fontWeight = FontWeight.Bold) }
         items(rows.length()) { index ->
             val member = rows.optJSONObject(index) ?: JSONObject()
@@ -223,7 +223,7 @@ private fun AdminContent(session: StaffSession, data: JSONObject, onChanged: (St
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var creating by remember { mutableStateOf(false) }
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().weight(1f)) {
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxSize()) {
         item {
             Text("Tambah Admin", color = ModuleWhite, fontWeight = FontWeight.Bold)
             OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Nama admin") }, singleLine = true)
@@ -273,7 +273,7 @@ private fun SessionContent(session: StaffSession, data: JSONObject, onChanged: (
         waLoading = false
     }
     val waRows = waData.optJSONArray("sessions") ?: JSONArray()
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().weight(1f)) {
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxSize()) {
         item { Text("Sesi FT 5K hari operasional", color = ModuleWhite, fontWeight = FontWeight.Bold) }
         items(rows.length()) { index ->
             val row = rows.optJSONObject(index) ?: JSONObject()
@@ -332,7 +332,7 @@ private fun OfflineContent(session: StaffSession, data: JSONObject, onChanged: (
     var allowDp by remember { mutableStateOf(false) }
     var showSlotCounts by remember { mutableStateOf(true) }
     var creating by remember { mutableStateOf(false) }
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().weight(1f)) {
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxSize()) {
         item {
             Text("Buat turnamen offline", color = ModuleWhite, fontWeight = FontWeight.Bold)
             OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Nama turnamen") }, singleLine = true)
@@ -410,7 +410,7 @@ private fun OfflineContent(session: StaffSession, data: JSONObject, onChanged: (
 private fun PaymentContent(session: StaffSession, data: JSONObject, onChanged: (String) -> Unit) {
     val rows = remember(data) { data.optJSONArray("payments") ?: JSONArray() }
     val scope = rememberCoroutineScope()
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().weight(1f)) {
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxSize()) {
         item { Text("Riwayat transaksi: ${rows.length()}", color = ModuleWhite, fontWeight = FontWeight.Bold) }
         items(rows.length()) { index ->
             val row = rows.optJSONObject(index) ?: JSONObject()
@@ -438,7 +438,7 @@ private fun PaymentContent(session: StaffSession, data: JSONObject, onChanged: (
 @Composable
 private fun OverviewContent(data: JSONObject) {
     val stats = data.optJSONObject("stats") ?: JSONObject()
-    Column(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         listOf(
             "Pendapatan total" to "Rp ${stats.optString("revenue", "0")}",
             "Pendapatan FT 5K" to "Rp ${stats.optString("scrimRevenue", "0")}",
@@ -459,7 +459,7 @@ private fun OverviewContent(data: JSONObject) {
 @Composable
 private fun ActivityContent(data: JSONObject) {
     val rows = data.optJSONArray("activity") ?: JSONArray()
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().weight(1f)) {
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxSize()) {
         item { Text("Aktivitas terbaru", color = ModuleWhite, fontWeight = FontWeight.Bold) }
         items(rows.length()) { index ->
             val row = rows.optJSONObject(index) ?: JSONObject()
