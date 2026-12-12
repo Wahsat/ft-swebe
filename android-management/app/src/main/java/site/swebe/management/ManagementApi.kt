@@ -82,6 +82,7 @@ object ManagementApi {
             "GET" -> builder.get()
             "POST" -> builder.post(body ?: "{}".toRequestBody(jsonType))
             "PUT" -> builder.put(body ?: "{}".toRequestBody(jsonType))
+            "PATCH" -> builder.patch(body ?: "{}".toRequestBody(jsonType))
             else -> throw IllegalArgumentException("Metode API tidak didukung.")
         }
         val response = client.newCall(builder.build()).execute()
