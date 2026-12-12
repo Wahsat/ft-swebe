@@ -363,6 +363,8 @@ export default {
           const teamName=String(body.teamName||"").trim();
           const captainName=String(body.captainName||"").trim();
           const whatsapp=String(body.whatsapp||"").trim().replace(/[^0-9+]/g,"");
+          const paymentMethod=String(body.paymentMethod||"qris_all_payment");
+          if(!["qris_all_payment","dana_app"].includes(paymentMethod))return json({ok:false,error:"Metode pembayaran tidak valid."},400);
           if(!/^[0-9a-f-]{36}$/i.test(sessionId)||teamName.length<2||teamName.length>60||captainName.length<2||captainName.length>60||whatsapp.replace(/\D/g,"").length<9||whatsapp.length>20) return json({ok:false,error:"Lengkapi nama tim, nama kapten, dan nomor WhatsApp yang valid."},400);
           const headers={apikey:secretKey,authorization:"Bearer "+secretKey,"content-type":"application/json"};
           let userId=null;
@@ -399,18 +401,18 @@ export default {
           const regRes=await fetch(new URL("/rest/v1/registrations",supabaseUrl),{method:"POST",headers:{...headers,Prefer:"return=representation"},body:JSON.stringify({registration_code:registrationCode,team_id:team.id,session_id:sessionId,user_id:userId,fee_amount:5000,status:"pending",guest_code_hash:guestHash,payment_expires_at:new Date(Date.now()+15*60*1000).toISOString()}),signal:AbortSignal.timeout(10000)});
           if(!regRes.ok){await fetch(new URL("/rest/v1/teams?id=eq."+team.id,supabaseUrl),{method:"DELETE",headers});const d=await regRes.text();return json({ok:false,error:"Gagal menyimpan pendaftaran: "+d.slice(0,300)},502);}
           const registration=(await regRes.json())[0];
-          const payRes=await fetch(new URL("/rest/v1/payment_transactions",supabaseUrl),{method:"POST",headers:{...headers,Prefer:"return=minimal"},body:JSON.stringify({registration_id:registration.id,provider:"manual_qris",provider_reference:null,amount:5000,status:"pending"}),signal:AbortSignal.timeout(10000)});
+          const payRes=await fetch(new URL("/rest/v1/payment_transactions",supabaseUrl),{method:"POST",headers:{...headers,Prefer:"return=minimal"},body:JSON.stringify({registration_id:registration.id,provider:"manual_qris",provider_reference:null,amount:5000,status:"pending",payment_method:paymentMethod}),signal:AbortSignal.timeout(10000)});
           if(!payRes.ok){await fetch(new URL("/rest/v1/registrations?id=eq."+registration.id,supabaseUrl),{method:"DELETE",headers});await fetch(new URL("/rest/v1/teams?id=eq."+team.id,supabaseUrl),{method:"DELETE",headers});const d=await payRes.text();return json({ok:false,error:"Data pendaftaran tersimpan, tetapi transaksi pembayaran gagal dibuat: "+d.slice(0,300)},502);}
           let invoice=null, paymentMessage=null;
           if(env.SWEBE_PAY_API_KEY){
             try{
-              const gatewayResponse=await fetch("https://pay.swebe.site/api/v1/payments",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+env.SWEBE_PAY_API_KEY},body:JSON.stringify({amount:5000,description:"FT 5K - "+teamName+" - "+registrationCode,idempotency_key:"ft-swebe-"+registration.id}),signal:AbortSignal.timeout(15000)});
+              const gatewayResponse=await fetch("https://pay.swebe.site/api/v1/payments",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+env.SWEBE_PAY_API_KEY},body:JSON.stringify({amount:5000,description:"FT 5K - "+teamName+" - "+registrationCode,idempotency_key:"ft-swebe-"+registration.id,payment_method:paymentMethod}),signal:AbortSignal.timeout(15000)});
               const gatewayData=await gatewayResponse.json();
               if(!gatewayResponse.ok||!gatewayData.payment||!gatewayData.qris_payload) throw new Error(gatewayData.error||"Gateway belum dapat membuat QR checkout.");
               const patchUrl=new URL("/rest/v1/payment_transactions?registration_id=eq."+registration.id,supabaseUrl);
-              const patch=await fetch(patchUrl,{method:"PATCH",headers:{...headers,Prefer:"return=minimal"},body:JSON.stringify({provider:"swebe_pay",provider_reference:gatewayData.payment.id}),signal:AbortSignal.timeout(10000)});
+              const patch=await fetch(patchUrl,{method:"PATCH",headers:{...headers,Prefer:"return=minimal"},body:JSON.stringify({provider:"swebe_pay",provider_reference:gatewayData.payment.id,payment_method:paymentMethod}),signal:AbortSignal.timeout(10000)});
               if(!patch.ok) throw new Error("Invoice gateway dibuat tetapi transaksi FT SWEBE gagal ditautkan.");
-              invoice={id:gatewayData.payment.id,invoice:gatewayData.payment.invoice,amount:gatewayData.payment.amount,uniqueCode:gatewayData.payment.unique_code,totalAmount:gatewayData.payment.total_amount,expiresAt:gatewayData.payment.expires_at,qrisPayload:gatewayData.qris_payload,livePaymentEnabled:false};
+              invoice={id:gatewayData.payment.id,invoice:gatewayData.payment.invoice,amount:gatewayData.payment.amount,uniqueCode:gatewayData.payment.unique_code,totalAmount:gatewayData.payment.total_amount,expiresAt:gatewayData.payment.expires_at,qrisPayload:gatewayData.qris_payload,paymentMethod:gatewayData.payment_method||paymentMethod,livePaymentEnabled:false};
               paymentMessage=gatewayData.message||"QR checkout berhasil dibuat.";
             }catch(error){paymentMessage=String(error?.message||"SWEBE PAY belum dapat dihubungi.");}
           }else{paymentMessage="Konfigurasi SWEBE_PAY_API_KEY belum tersedia pada Worker FT SWEBE.";}
