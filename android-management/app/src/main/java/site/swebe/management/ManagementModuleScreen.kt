@@ -416,7 +416,7 @@ private fun PaymentContent(session: StaffSession, data: JSONObject, onChanged: (
             val row = rows.optJSONObject(index) ?: JSONObject()
             Column(Modifier.fillMaxWidth().background(ModulePanel, RoundedCornerShape(12.dp)).padding(12.dp)) {
                 Text(row.optString("source_label", row.optString("source")), color = ModuleWhite, fontWeight = FontWeight.Bold)
-                Text("Kode: ${row.optString("code")} • ${row.optString("status")}", color = ModuleMuted, fontSize = 11.sp)
+                Text("Kode: ${row.optString("code")} • ${row.optString("status") }", color = ModuleMuted, fontSize = 11.sp)
                 Text("Rp ${row.optString("amount")}", color = ModuleGreen, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Text(row.optString("created_at"), color = ModuleMuted, fontSize = 9.sp)
                 if (row.optString("source") == "offline" && row.optString("status").lowercase() == "pending") {
