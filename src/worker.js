@@ -1036,11 +1036,18 @@ export default {
             const q=new URL("/rest/v1/offline_payments",ctx.supabaseUrl);q.searchParams.set("select","*");q.searchParams.set("order","created_at.desc");q.searchParams.set("limit","500");
             if(url.searchParams.get("eventId"))q.searchParams.set("event_id","eq."+url.searchParams.get("eventId"));
             const r=await fetch(q,{headers,signal:AbortSignal.timeout(10000)});if(!r.ok)return json({ok:false,error:"Gagal memuat pembayaran offline: "+(await r.text()).slice(0,400)},502);
-            return json({ok:true,payments:await r.json()});
+            const payments=await r.json();const ids=payments.map(x=>x.order_id).filter(Boolean);let installments=[];if(ids.length){const iu=new URL("/rest/v1/offline_payment_installments",ctx.supabaseUrl);iu.searchParams.set("select","*");iu.searchParams.set("order_id","in.("+[...new Set(ids)].join(",")+")");iu.searchParams.set("order","created_at.desc");const ir=await fetch(iu,{headers,signal:AbortSignal.timeout(10000)});if(!ir.ok)return json({ok:false,error:"Gagal memuat riwayat DP/pelunasan."},502);installments=await ir.json();}return json({ok:true,payments,installments});
           }
           if (url.pathname === "/api/owner/offline/payments/manual-confirm" && request.method === "POST") {
             if(ctx.staff.role!=="owner")return json({ok:false,error:"Konfirmasi pembayaran manual hanya dapat dilakukan Owner."},403);
             const body=await request.json().catch(()=>({}));
+            const installmentId=String(body.installmentId||"");
+            if(installmentId){
+              if(!/^[0-9a-f-]{36}$/i.test(installmentId))return json({ok:false,error:"ID cicilan tidak valid."},400);
+              const confirmed=await fetch(new URL("/rest/v1/rpc/owner_confirm_offline_installment",ctx.supabaseUrl),{method:"POST",headers:{apikey:ctx.secretKey,authorization:"Bearer "+ctx.secretKey,"content-type":"application/json"},body:JSON.stringify({p_installment_id:installmentId,p_owner_user_id:ctx.user.id}),signal:AbortSignal.timeout(12000)});
+              if(!confirmed.ok)return json({ok:false,error:"Konfirmasi DP/pelunasan gagal: "+(await confirmed.text()).replace(/[{}"]/g," ").slice(0,450)},confirmed.status===400?409:502);
+              return json({ok:true,result:await confirmed.json(),message:"Pembayaran bertahap berhasil dikonfirmasi manual."});
+            }
             const orderId=String(body.orderId||"");
             if(!/^[0-9a-f-]{36}$/i.test(orderId))return json({ok:false,error:"ID invoice tidak valid."},400);
             const confirmed=await fetch(new URL("/rest/v1/rpc/owner_confirm_offline_payment",ctx.supabaseUrl),{
