@@ -333,6 +333,18 @@ export default {
         }catch(e){return json({ok:false,error:String(e?.message||e)},502);}
       }
 
+      if (url.pathname === "/api/public/offline/settlement-checkout" && request.method === "POST") {
+        try {
+          const base=env.SUPABASE_URL,key=env.SUPABASE_SECRET_KEY,body=await request.json(),orderId=String(body.orderId||""),code=String(body.accessCode||"").trim().toUpperCase();
+          if(!base||!key||!env.SWEBE_PAY_API_KEY||!/^[0-9a-f-]{36}$/i.test(orderId)||!/^[A-F0-9]{18,24}$/.test(code))return json({ok:false,error:"Kode pesanan atau kode akses Guest tidak valid."},400);
+          const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(code))),b=>b.toString(16).padStart(2,"0")).join("");
+          const h={apikey:key,authorization:"Bearer "+key,"content-type":"application/json"},own=new URL("/rest/v1/offline_payments",base);own.searchParams.set("select","order_id");own.searchParams.set("order_id","eq."+orderId);own.searchParams.set("access_code_hash","eq."+hash);own.searchParams.set("limit","1");
+          const ownR=await fetch(own,{headers:h,signal:AbortSignal.timeout(8000)});if(!ownR.ok||!(await ownR.json()).length)return json({ok:false,error:"Pesanan tidak ditemukan untuk kode Guest ini."},404);
+          const result=await createOfflineSettlementInvoice({base,key,gatewayKey:env.SWEBE_PAY_API_KEY,orderId,paymentMethod:body.paymentMethod});
+          return json(result,result.ok?200:409);
+        }catch(e){return json({ok:false,error:String(e?.message||e)},502);}
+      }
+
       if (url.pathname === "/api/public/offline/payment-status" && request.method === "GET") {
         try{
           const base=env.SUPABASE_URL,key=env.SUPABASE_SECRET_KEY,orderId=url.searchParams.get("orderId")||"",guest=url.searchParams.get("guestCode")||"";if(!base||!key||!/^[0-9a-f-]{36}$/i.test(orderId))return json({ok:false,error:"Kode pesanan tidak valid."},400);
