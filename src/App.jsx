@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { supabase } from "./lib/supabase.js";
+import { subscribeToSwebeUpdates } from "./lib/realtime.js";
 import { QRCodeSVG } from "qrcode.react";
 import OfflineTournamentManager from "./components/OfflineTournamentManager.jsx";
 import OfflinePublicEvents from "./components/OfflinePublicEvents.jsx";
@@ -460,8 +461,9 @@ export default function App() {
       finally { if (alive) setPublicSessionsLoading(false); }
     };
     loadSessions();
+    const unsubscribe = subscribeToSwebeUpdates(({table}) => { if (["sessions","registrations","payments"].includes(table)) loadSessions(); });
     const timer = setInterval(loadSessions,30000);
-    return () => { alive = false; clearInterval(timer); };
+    return () => { alive = false; clearInterval(timer); unsubscribe(); };
   }, []);
 
   useEffect(() => {
