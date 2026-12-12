@@ -61,4 +61,45 @@ object ManagementApi {
         if (role != "owner" && role != "admin") throw IllegalStateException("Akun tidak memiliki akses pengelola.")
         return StaffSession(token, role, data.optString("displayName").takeIf { it.isNotBlank() && it != "null" })
     }
+    fun get(token: String, path: String): JSONObject = request(token, path, "GET", null)
+
+    fun put(token: String, path: String, payload: JSONObject): JSONObject =
+        request(token, path, "PUT", payload)
+
+    fun post(token: String, path: String, payload: JSONObject): JSONObject =
+        request(token, path, "POST", payload)
+
+    private fun request(token: String, path: String, method: String, payload: JSONObject?): JSONObject {
+        require(path.startsWith("/api/owner/")) { "Endpoint pengelola tidak valid." }
+        val builder = Request.Builder().url(WORKER_URL + path)
+            .header("Authorization", "Bearer $token")
+            .header("Accept", "application/json")
+        val body = payload?.toString()?.toRequestBody(jsonType)
+        when (method) {
+            "GET" -> builder.get()
+            "POST" -> builder.post(body ?: "{}".toRequestBody(jsonType))
+            "PUT" -> builder.put(body ?: "{}".toRequestBody(jsonType))
+            else -> throw IllegalArgumentException("Metode API tidak didukung.")
+        }
+        val response = client.newCall(builder.build()).execute()
+        val responseText = response.body?.string().orEmpty()
+        val data = runCatching { JSONObject(responseText) }.getOrElse { JSONObject().put("raw", responseText) }
+        if (!response.isSuccessful || data.optBoolean("ok", true) == false) {
+            throw IllegalStateException(data.optString("error").ifBlank { "Permintaan gagal (HTTP ${response.code})." })
+        }
+        return data
+    }
+
+    fun endpointForModule(title: String): String? = when (title) {
+        "Pengaturan Website" -> "/api/owner/website-settings"
+        "Manajemen Member" -> "/api/owner/members"
+        "FT 5K / Tour Online" -> "/api/owner/participants"
+        "Tour Offline" -> "/api/owner/offline/events"
+        "SWEBE PAY" -> "/api/owner/payments"
+        "Laporan & Analitik" -> "/api/owner/overview"
+        "Admin & Hak Akses" -> "/api/owner/admins"
+        "Notifikasi" -> "/api/owner/overview"
+        else -> null
+    }
+
 }
