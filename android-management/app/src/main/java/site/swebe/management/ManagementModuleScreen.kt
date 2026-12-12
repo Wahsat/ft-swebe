@@ -125,7 +125,30 @@ fun ManagementModuleScreen(
 
 @Composable
 private fun WebsiteSettingsContent(session: StaffSession, data: JSONObject, onSaved: (String) -> Unit) {
-    var configText by remember(data) { mutableStateOf(data.optJSONObject("config")?.toString(2) ?: "{}") }
+    var configText by remember(data) {
+        val defaults = JSONObject()
+            .put("brandName", "SWEBE")
+            .put("announcementEnabled", false)
+            .put("announcementTitle", "")
+            .put("announcementText", "")
+            .put("showOffline", true)
+            .put("showScrim", true)
+            .put("showCommunity", true)
+            .put("showShop", true)
+            .put("showAbout", true)
+            .put("communityBoyolaliUrl", "")
+            .put("scrimGroupUrl", "")
+            .put("channelUrl", "")
+            .put("adminChatUrl", "")
+            .put("seoTitle", "")
+            .put("seoDescription", "")
+            .put("footerText", "")
+            .put("maintenanceEnabled", false)
+            .put("maintenanceMessage", "")
+        val current = data.optJSONObject("config") ?: JSONObject()
+        defaults.keys().forEach { key -> if (current.has(key)) defaults.put(key, current.get(key)) }
+        mutableStateOf(defaults.toString(2))
+    }
     var saving by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxWidth().weight(1f)) {
@@ -251,6 +274,18 @@ private fun SessionContent(session: StaffSession, data: JSONObject, onChanged: (
                 Text(row.optString("session_name"), color = ModuleWhite, fontWeight = FontWeight.Bold)
                 Text("${row.optString("operational_date")} • ${row.optString("starts_at")}", color = ModuleMuted, fontSize = 11.sp)
                 Text("Status: ${row.optString("display_status")} • Slot tersedia: ${row.optString("available_slots")}", color = ModuleBlue, fontSize = 10.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("auto", "open", "closed").forEach { mode ->
+                        TextButton(onClick = {
+                            scope.launch {
+                                val result = runCatching { withContext(Dispatchers.IO) {
+                                    ManagementApi.post(session.accessToken, "/api/owner/session-mode", JSONObject().put("sessionId", id).put("mode", mode))
+                                } }
+                                onChanged(result.fold({ "Mode sesi diubah ke $mode." }, { it.message ?: "Gagal mengubah mode sesi." }))
+                            }
+                        }) { Text(mode.uppercase(), color = ModuleBlue, fontSize = 10.sp) }
+                    }
+                }
             }
         }
         item { Text(if (waLoading) "Memuat link grup WhatsApp…" else "Pengaturan link WhatsApp", color = ModuleWhite, fontWeight = FontWeight.Bold) }
