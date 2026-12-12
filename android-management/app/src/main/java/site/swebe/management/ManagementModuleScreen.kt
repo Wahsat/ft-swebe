@@ -324,34 +324,83 @@ private fun OfflineContent(session: StaffSession, data: JSONObject, onChanged: (
     var date by remember { mutableStateOf("") }
     var location by remember { mutableStateOf("") }
     var fee by remember { mutableStateOf("30000") }
+    var brSlots by remember { mutableStateOf("12") }
+    var includeCs by remember { mutableStateOf(false) }
+    var csSlots by remember { mutableStateOf("12") }
+    var csMulti by remember { mutableStateOf(false) }
+    var csMaxPerTeam by remember { mutableStateOf("2") }
+    var allowDp by remember { mutableStateOf(false) }
+    var showSlotCounts by remember { mutableStateOf(true) }
     var creating by remember { mutableStateOf(false) }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().weight(1f)) {
         item {
             Text("Buat turnamen offline", color = ModuleWhite, fontWeight = FontWeight.Bold)
-            Text("Form dasar BR. Pengaturan mode CS multi-slot, poster, dan DP akan ditambahkan pada tahap berikutnya.", color = ModuleMuted, fontSize = 10.sp)
             OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Nama turnamen") }, singleLine = true)
             OutlinedTextField(date, { date = it }, Modifier.fillMaxWidth(), label = { Text("Tanggal (YYYY-MM-DD)") }, singleLine = true)
             OutlinedTextField(location, { location = it }, Modifier.fillMaxWidth(), label = { Text("Lokasi") }, singleLine = true)
             OutlinedTextField(fee, { fee = it.filter(Char::isDigit) }, Modifier.fillMaxWidth(), label = { Text("Biaya per pendaftaran (Rp)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
-            Button(enabled = !creating && title.length >= 3 && date.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) && (fee.toLongOrNull() ?: 0L) > 0, onClick = {
-                creating = true
-                val body = JSONObject().put("title", title).put("eventDate", date).put("location", location)
-                    .put("registrationFee", fee.toLong()).put("modes", JSONArray().put(JSONObject().put("mode", "BR").put("maxSlots", 12).put("allowMultiSlot", false).put("maxSlotsPerTeam", 1)))
-                scope.launch {
-                    val result = runCatching { withContext(Dispatchers.IO) { ManagementApi.post(session.accessToken, "/api/owner/offline/events", body) } }
-                    creating = false
-                    if (result.isSuccess) { title = ""; date = ""; location = "" }
-                    onChanged(result.fold({ "Turnamen offline berhasil dibuat sebagai draft." }, { it.message ?: "Gagal membuat turnamen." }))
+            OutlinedTextField(brSlots, { brSlots = it.filter(Char::isDigit) }, Modifier.fillMaxWidth(), label = { Text("Kuota slot BR") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Aktifkan mode CS", color = ModuleWhite, modifier = Modifier.weight(1f))
+                Switch(checked = includeCs, onCheckedChange = { includeCs = it })
+            }
+            if (includeCs) {
+                OutlinedTextField(csSlots, { csSlots = it.filter(Char::isDigit) }, Modifier.fillMaxWidth(), label = { Text("Kuota slot CS") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Izinkan multi-slot CS", color = ModuleWhite, modifier = Modifier.weight(1f))
+                    Switch(checked = csMulti, onCheckedChange = { csMulti = it })
                 }
-            }, colors = ButtonDefaults.buttonColors(containerColor = ModulePurple)) { Text(if (creating) "Membuat…" else "Buat turnamen BR") }
+                if (csMulti) OutlinedTextField(csMaxPerTeam, { csMaxPerTeam = it.filter(Char::isDigit) }, Modifier.fillMaxWidth(), label = { Text("Maksimal slot per tim CS") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Izinkan pembayaran DP", color = ModuleWhite, modifier = Modifier.weight(1f))
+                Switch(checked = allowDp, onCheckedChange = { allowDp = it })
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Tampilkan jumlah slot publik", color = ModuleWhite, modifier = Modifier.weight(1f))
+                Switch(checked = showSlotCounts, onCheckedChange = { showSlotCounts = it })
+            }
+            Button(
+                enabled = !creating && title.length >= 3 && date.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) &&
+                    (fee.toLongOrNull() ?: 0L) > 0 && (brSlots.toIntOrNull() ?: 0) > 0 &&
+                    (!includeCs || ((csSlots.toIntOrNull() ?: 0) > 0 && (!csMulti || ((csMaxPerTeam.toIntOrNull() ?: 0) in 1..(csSlots.toIntOrNull() ?: 0))))),
+                onClick = {
+                    creating = true
+                    val modes = JSONArray().put(JSONObject().put("mode", "BR").put("maxSlots", brSlots.toInt()).put("allowMultiSlot", false).put("maxSlotsPerTeam", 1))
+                    if (includeCs) modes.put(JSONObject().put("mode", "CS").put("maxSlots", csSlots.toInt()).put("allowMultiSlot", csMulti).put("maxSlotsPerTeam", if (csMulti) csMaxPerTeam.toInt() else 1))
+                    val body = JSONObject().put("title", title).put("eventDate", date).put("location", location)
+                        .put("registrationFee", fee.toLong()).put("modes", modes).put("allowDp", allowDp).put("showSlotCounts", showSlotCounts)
+                    scope.launch {
+                        val result = runCatching { withContext(Dispatchers.IO) { ManagementApi.post(session.accessToken, "/api/owner/offline/events", body) } }
+                        creating = false
+                        if (result.isSuccess) { title = ""; date = ""; location = "" }
+                        onChanged(result.fold({ "Turnamen offline berhasil dibuat sebagai draft." }, { it.message ?: "Gagal membuat turnamen." }))
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = ModulePurple)
+            ) { Text(if (creating) "Membuat…" else "Buat turnamen") }
         }
         item { Text("Daftar event offline", color = ModuleWhite, fontWeight = FontWeight.Bold) }
         items(rows.length()) { index ->
             val row = rows.optJSONObject(index) ?: JSONObject()
+            val id = row.optString("id")
+            val status = row.optString("status")
             Column(Modifier.fillMaxWidth().background(ModulePanel, RoundedCornerShape(12.dp)).padding(12.dp)) {
                 Text(row.optString("title", row.optString("event_name")), color = ModuleWhite, fontWeight = FontWeight.Bold)
                 Text("${row.optString("event_date")} • ${row.optString("location")}", color = ModuleMuted, fontSize = 11.sp)
-                Text("Status: ${row.optString("status")} • Pendaftar: ${row.optString("registration_count")}", color = ModuleBlue, fontSize = 10.sp)
+                Text("Status: $status • Pendaftar: ${row.optString("registration_count")}", color = ModuleBlue, fontSize = 10.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("draft", "open", "closed").filter { it != status }.forEach { next ->
+                        TextButton(onClick = {
+                            scope.launch {
+                                val result = runCatching { withContext(Dispatchers.IO) {
+                                    ManagementApi.patch(session.accessToken, "/api/owner/offline/events", JSONObject().put("id", id).put("status", next))
+                                } }
+                                onChanged(result.fold({ "Status event diubah ke $next." }, { it.message ?: "Gagal mengubah status event." }))
+                            }
+                        }) { Text(if (next == "open") "Publikasikan" else if (next == "closed") "Tutup" else "Jadikan draft", color = ModuleBlue, fontSize = 10.sp) }
+                    }
+                }
             }
         }
     }
