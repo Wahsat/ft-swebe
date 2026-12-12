@@ -29,13 +29,13 @@ export default function MemberDashboard({onClose,onSignOut}){
   }catch(e){setCheckoutError(e.message);}finally{setCheckoutBusy("");}
  };
  const historyCard=(x,offline=false)=><article key={x.id} style={{...card,marginBottom:10}}>
-   <div style={{display:"flex",justifyContent:"space-between",gap:12,alignItems:"start",flexWrap:"wrap"}}><b>{offline?(x.event?.title||"Turnamen Offline"):(x.session?.session_name||"Scrim Online")}</b><span style={{fontSize:10,fontWeight:900,color:statusColor(x.payment?.status)}}>{statusLabel(x.payment?.status||x.status)}</span></div>
+   <div style={{display:"flex",justifyContent:"space-between",gap:12,alignItems:"start",flexWrap:"wrap"}}><b>{offline?(x.event?.title||"Turnamen Offline"):(x.session?.session_name||"Scrim Online")}</b><span style={{fontSize:10,fontWeight:900,color:statusColor(x.payment?.status)}}>{offline&&offlinePaid(x)>0&&offlinePaid(x)<offlineTotal(x)?"DP · BELUM LUNAS":statusLabel(x.payment?.status||x.status)}</span></div>
    <p style={muted}>{offline?(x.mode||"—")+" · "+(x.team_name||"—")+" · "+(x.captain_name||"—"):(x.session?.operational_date||"")+" · "+x.registration_code}</p>
    {offline&&<p style={muted}>{x.team_name||"—"} · {x.registration_code}</p>}
    <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(115px,1fr))",gap:8,marginTop:10}}>
     <div><small style={muted}>KODE PENDAFTARAN</small><div style={{fontSize:12,fontWeight:800,overflowWrap:"anywhere"}}>{x.registration_code||"—"}</div></div>
     <div><small style={muted}>NOMINAL</small><div style={{fontSize:12,fontWeight:800}}>{money(offline?x.payment?.total_amount:x.payment?.amount)}</div></div>
-    <div><small style={muted}>STATUS PEMBAYARAN</small><div style={{fontSize:12,fontWeight:900,color:statusColor(x.payment?.status)}}>{statusLabel(x.payment?.status||"belum ada data")}</div></div>
+    <div><small style={muted}>STATUS PEMBAYARAN</small><div style={{fontSize:12,fontWeight:900,color:statusColor(x.payment?.status)}}>{offline&&offlinePaid(x)>0&&offlinePaid(x)<offlineTotal(x)?"DP · BELUM LUNAS":statusLabel(x.payment?.status||"belum ada data")}</div></div>
     <div><small style={muted}>STATUS PENDAFTARAN</small><div style={{fontSize:12,fontWeight:800}}>{statusLabel(x.status)}</div></div>
    </div>
    <p style={{...muted,marginBottom:0}}>Tanggal: {date(x.created_at)}{x.payment?.paid_at?" · Dibayar: "+date(x.payment.paid_at):""}</p>
