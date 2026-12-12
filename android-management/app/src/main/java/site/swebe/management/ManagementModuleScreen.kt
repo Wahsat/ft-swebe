@@ -151,7 +151,7 @@ private fun WebsiteSettingsContent(session: StaffSession, data: JSONObject, onSa
     }
     var saving by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    Column(Modifier.fillMaxWidth().weight(1f)) {
+    Column(Modifier.fillMaxSize()) {
         Text("Konfigurasi portal", color = ModuleWhite, fontWeight = FontWeight.Bold)
         Text("Edit JSON konfigurasi yang didukung API website. Jangan menghapus properti yang tidak ingin diubah.", color = ModuleMuted, fontSize = 11.sp)
         Spacer(Modifier.height(8.dp))
