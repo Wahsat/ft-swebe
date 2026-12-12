@@ -8,6 +8,25 @@ const json = (data, status = 200) =>
     },
   });
 
+async function createOfflineSettlementInvoice({base,key,gatewayKey,orderId,paymentMethod}){
+  const h={apikey:key,authorization:"Bearer "+key,"content-type":"application/json"};
+  const oq=new URL("/rest/v1/offline_payments",base);oq.searchParams.set("select","order_id");oq.searchParams.set("order_id","eq."+orderId);oq.searchParams.set("limit","1");
+  const op=await fetch(oq,{headers:h});if(!op.ok)throw new Error("Gagal memeriksa pesanan offline.");if(!(await op.json()).length)throw new Error("Pesanan offline tidak ditemukan.");
+  const rq=new URL("/rest/v1/offline_registrations",base);rq.searchParams.set("select","fee_amount,event_id");rq.searchParams.set("order_id","eq."+orderId);
+  const rr=await fetch(rq,{headers:h});if(!rr.ok)throw new Error("Gagal menghitung total biaya.");const regs=await rr.json();const total=regs.reduce((n,x)=>n+Number(x.fee_amount||0),0);if(!total||!regs[0]?.event_id)throw new Error("Total tagihan tidak ditemukan.");
+  const iq=new URL("/rest/v1/offline_payment_installments",base);iq.searchParams.set("select","id,installment_type,amount,total_amount,status,provider_reference,invoice_code,qris_payload,expires_at,payment_method");iq.searchParams.set("order_id","eq."+orderId);iq.searchParams.set("order","created_at.asc");
+  const ir=await fetch(iq,{headers:h});if(!ir.ok)throw new Error("Gagal membaca riwayat pembayaran.");const installments=await ir.json();
+  const pending=installments.find(x=>x.status==="pending"&&x.expires_at&&Date.parse(x.expires_at)>Date.now());
+  if(pending){if(!pending.qris_payload)throw new Error("Invoice pembayaran masih diproses.");return {ok:true,type:"offline_installment",invoice:{id:pending.provider_reference,invoice:pending.invoice_code,amount:pending.amount,totalAmount:pending.total_amount,qrisPayload:pending.qris_payload,expiresAt:pending.expires_at,paymentPlan:pending.installment_type}};}
+  const paid=installments.filter(x=>x.status==="paid").reduce((n,x)=>n+Number(x.amount||0),0),remaining=Math.max(0,total-paid);if(remaining<=0)return {ok:false,error:"Pesanan sudah LUNAS."};
+  const method=paymentMethod||[...installments].reverse().find(x=>x.payment_method)?.payment_method||"qris_all_payment";
+  const gateway=await fetch("https://pay.swebe.site/api/v1/payments",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+gatewayKey},body:JSON.stringify({amount:remaining,description:"PELUNASAN TOUR OFFLINE - "+orderId,idempotency_key:"offline-"+orderId+"-settlement-"+paid+"-"+Date.now(),payment_method:method}),signal:AbortSignal.timeout(15000)});
+  const gd=await gateway.json();if(!gateway.ok||!gd.payment||!gd.qris_payload)throw new Error(gd.error||"Gateway gagal membuat invoice pelunasan.");
+  const saved=await fetch(new URL("/rest/v1/offline_payment_installments",base),{method:"POST",headers:{...h,Prefer:"return=representation"},body:JSON.stringify({order_id:orderId,event_id:regs[0].event_id,installment_type:"pelunasan",amount:gd.payment.amount,total_amount:gd.payment.total_amount,payment_method:method,provider:"swebe_pay",provider_reference:gd.payment.id,invoice_code:gd.payment.invoice,qris_payload:gd.qris_payload,expires_at:gd.payment.expires_at,status:"pending"}),signal:AbortSignal.timeout(10000)});
+  if(!saved.ok)throw new Error("Invoice dibuat tetapi gagal disimpan: "+(await saved.text()).slice(0,250));
+  return {ok:true,type:"offline_installment",invoice:{id:gd.payment.id,invoice:gd.payment.invoice,amount:gd.payment.amount,uniqueCode:gd.payment.unique_code,totalAmount:gd.payment.total_amount,qrisPayload:gd.qris_payload,expiresAt:gd.payment.expires_at,paymentPlan:"pelunasan"}};
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
