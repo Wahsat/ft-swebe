@@ -9,6 +9,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -46,6 +48,7 @@ fun ManagementModuleScreen(
     var payload by remember { mutableStateOf(JSONObject()) }
     var notice by remember { mutableStateOf<String?>(null) }
     var refreshKey by remember { mutableIntStateOf(0) }
+    var realtimeConnected by remember { mutableStateOf(false) }
 
     val endpoint = when (title) {
         "Pengaturan Website" -> "/api/owner/website-settings"
@@ -74,6 +77,32 @@ fun ManagementModuleScreen(
 
     LaunchedEffect(title, session.accessToken, refreshKey) { refresh() }
 
+    DisposableEffect(title, session.accessToken) {
+        val subscription = SwebeRealtime.subscribe(
+            session.accessToken,
+            onUpdate = { table, _ ->
+                val relevant = when (title) {
+                    "FT 5K / Tour Online" -> table in setOf("sessions", "registrations", "payments", "payment_transactions")
+                    "Tour Offline" -> table.startsWith("offline_")
+                    "SWEBE PAY" -> table in setOf("payments", "payment_transactions", "offline_payments", "offline_payment_installments")
+                    "Dashboard", "Laporan & Analitik", "Notifikasi" -> true
+                    else -> true
+                }
+                if (relevant) scope.launch { refresh() }
+            },
+            onConnection = { connected -> realtimeConnected = connected }
+        )
+        onDispose { subscription.close() }
+    }
+
+    // Polling fallback: refresh every 30 seconds even when realtime is connected.
+    LaunchedEffect(title, session.accessToken) {
+        while (isActive) {
+            delay(30_000)
+            refresh()
+        }
+    }
+
     Column(modifier.fillMaxSize().background(ModuleNavy).padding(16.dp)) {
         Text("‹  Kembali", color = ModuleBlue, fontSize = 14.sp, modifier = Modifier.clickable(onClick = back))
         Spacer(Modifier.height(16.dp))
@@ -85,7 +114,7 @@ fun ManagementModuleScreen(
             Button(onClick = { refreshKey++ }, enabled = !loading && endpoint != null, colors = ButtonDefaults.buttonColors(containerColor = ModulePurple)) {
                 Text(if (loading) "Memuat…" else "Muat ulang")
             }
-            if (endpoint != null) Text("Data server SWEBE", color = ModuleGreen, fontSize = 10.sp)
+            if (endpoint != null) Text(if (realtimeConnected) "● Realtime aktif" else "● Sinkronisasi cadangan", color = if (realtimeConnected) ModuleGreen else ModuleMuted, fontSize = 10.sp)
         }
         if (notice != null) {
             Spacer(Modifier.height(8.dp))
