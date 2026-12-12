@@ -13,6 +13,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -200,13 +202,36 @@ private fun Dashboard(session: StaffSession, open: (Int) -> Unit, modifier: Modi
     var dashboardStats by remember { mutableStateOf<JSONObject?>(null) }
     var dashboardLoading by remember { mutableStateOf(true) }
     var dashboardError by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(session.accessToken) {
-        dashboardLoading = true
-        dashboardError = null
-        runCatching { withContext(Dispatchers.IO) { ManagementApi.get(session.accessToken, "/api/owner/overview") } }
-            .onSuccess { dashboardStats = it.optJSONObject("stats") }
+    var dashboardRealtimeConnected by remember { mutableStateOf(false) }
+
+    suspend fun loadDashboard() {
+        val result = withContext(Dispatchers.IO) {
+            runCatching { ManagementApi.get(session.accessToken, "/api/owner/overview") }
+        }
+        result.onSuccess { dashboardStats = it.optJSONObject("stats"); dashboardError = null }
             .onFailure { dashboardError = it.message ?: "Gagal memuat ringkasan." }
         dashboardLoading = false
+    }
+
+    LaunchedEffect(session.accessToken) {
+        dashboardLoading = true
+        loadDashboard()
+    }
+
+    DisposableEffect(session.accessToken) {
+        val subscription = SwebeRealtime.subscribe(
+            session.accessToken,
+            onUpdate = { _, _ -> scope.launch { loadDashboard() } },
+            onConnection = { connected -> dashboardRealtimeConnected = connected }
+        )
+        onDispose { subscription.close() }
+    }
+
+    LaunchedEffect(session.accessToken) {
+        while (isActive) {
+            delay(30_000)
+            loadDashboard()
+        }
     }
     val modules = listOf(
         Module("⚙", "Pengaturan Website", "Banner, menu, tema, konten"),
@@ -230,6 +255,7 @@ private fun Dashboard(session: StaffSession, open: (Int) -> Unit, modifier: Modi
                 Column {
                     Text("SWEBE", color = White, fontSize = 24.sp, fontWeight = FontWeight.Black, letterSpacing = 1.5.sp)
                     Text("M A N A G E M E N T", color = Blue, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(if (dashboardRealtimeConnected) "● Realtime aktif" else "● Sinkronisasi cadangan 30 detik", color = if (dashboardRealtimeConnected) Green else Muted, fontSize = 9.sp)
                 }
                 Box(Modifier.size(42.dp).background(Panel, CircleShape), contentAlignment = Alignment.Center) {
                     Text("●", color = Green, fontSize = 15.sp)
