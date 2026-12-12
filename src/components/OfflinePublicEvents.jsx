@@ -1,6 +1,7 @@
 import React,{useEffect,useMemo,useState} from "react";
 import {QRCodeSVG} from "qrcode.react";
 import {supabase} from "../lib/supabase.js";
+import {subscribeToSwebeUpdates} from "../lib/realtime.js";
 
 const rupiah=n=>"Rp"+Number(n||0).toLocaleString("id-ID");
 const box={background:"#0d1724",border:"1px solid #293b50",borderRadius:13,padding:16,color:"#edf4fb"};
@@ -18,6 +19,7 @@ export default function OfflinePublicEvents({guestAccessCode=""}){
 
  const load=async()=>{const r=await fetch("/api/public/offline/events",{cache:"no-store"});const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error||"Gagal memuat turnamen.");setEvents(d.events||[]);setLayout(d.layout||{desktop:3,mobile:3});};
  useEffect(()=>{load().catch(e=>setError(e.message)).finally(()=>setLoading(false));},[]);
+ useEffect(()=>{const unsubscribe=subscribeToSwebeUpdates(({table})=>{if(["offline_events","offline_event_modes","offline_registrations","offline_payments","offline_payment_installments"].includes(table))load().catch(e=>setError(e.message));});const timer=setInterval(()=>load().catch(e=>setError(e.message)),30000);return()=>{unsubscribe();clearInterval(timer);};},[]);
  useEffect(()=>{if(loading||!events.length)return;const target=new URLSearchParams(window.location.search).get("event");if(!target)return;const match=events.find(e=>e.id===target);if(!match)return;setExpandedEvents(v=>({...v,[target]:true}));requestAnimationFrame(()=>document.getElementById("offline-event-"+target)?.scrollIntoView({behavior:"smooth",block:"start"}));},[loading,events]);
  const check=async()=>{if(!order)return;try{const q=new URLSearchParams({orderId:order.id});if(order.accessCode)q.set("guestCode",order.accessCode);const auth=await supabase.auth.getSession();const r=await fetch("/api/public/offline/payment-status?"+q,{headers:auth.data.session?{authorization:"Bearer "+auth.data.session.access_token}:{},cache:"no-store"});const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error||"Status pembayaran belum tersedia.");setPaymentStatus(d.paymentStatus||d.status);setPaymentInfo({paidAmount:Number(d.paidAmount||0),totalAmount:Number(d.totalAmount||0),remainingAmount:Number(d.remainingAmount||0),installments:d.installments||[]});if(d.paid){setPaid(true);setGroup(d.whatsappGroupUrl||null);setOrder(v=>({...v,registrations:d.registrations||v.registrations}));}}catch(e){setMessage(e.message);}};
  useEffect(()=>{if(!order||paid)return;const timer=setInterval(check,4000);return()=>clearInterval(timer);},[order?.id,paid]);
