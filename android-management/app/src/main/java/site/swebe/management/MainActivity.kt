@@ -9,15 +9,22 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val Navy = Color(0xFF070D1D)
 private val Panel = Color(0xFF111C34)
@@ -38,8 +45,23 @@ private data class Module(val icon: String, val title: String, val subtitle: Str
 
 @Composable
 private fun SwebeManagementApp() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var session by remember { mutableStateOf<StaffSession?>(null) }
+    var checking by remember { mutableStateOf(true) }
     var tab by remember { mutableIntStateOf(0) }
     var detail by remember { mutableStateOf<Module?>(null) }
+
+    LaunchedEffect(Unit) {
+        val saved = SessionStore.read(context)
+        if (!saved.isNullOrBlank()) {
+            val restored = withContext(Dispatchers.IO) { runCatching { ManagementApi.verifySession(saved) }.getOrNull() }
+            session = restored
+            if (restored == null) SessionStore.clear(context)
+        }
+        checking = false
+    }
+
     val modules = listOf(
         Module("⚙", "Pengaturan Website", "Banner, menu, tema, konten"),
         Module("♟", "Manajemen Member", "Data, status, riwayat, promo"),
@@ -52,31 +74,55 @@ private fun SwebeManagementApp() {
         Module("♧", "Notifikasi", "Aktivitas dan peringatan sistem"),
         Module("↻", "Pembaruan Aplikasi", "Versi dan update aman")
     )
+
     MaterialTheme {
         Surface(Modifier.fillMaxSize(), color = Navy) {
-            Scaffold(
-                containerColor = Navy,
-                bottomBar = {
-                    NavigationBar(containerColor = Panel) {
-                        listOf("Beranda", "Tour", "PAY", "Member", "Akun").forEachIndexed { i, label ->
-                            NavigationBarItem(
-                                selected = tab == i && detail == null,
-                                onClick = { tab = i; detail = null },
-                                icon = { Text(listOf("⌂", "🏆", "▣", "♟", "☻")[i], fontSize = 18.sp) },
-                                label = { Text(label, fontSize = 10.sp) }
-                            )
+            when {
+                checking -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = Blue)
+                }
+                session == null -> LoginScreen(
+                    onLogin = { email, password, report ->
+                        scope.launch {
+                            report(null)
+                            val result = withContext(Dispatchers.IO) {
+                                runCatching { ManagementApi.signIn(email, password) }
+                            }
+                            result.onSuccess {
+                                SessionStore.save(context, it.accessToken)
+                                session = it
+                            }.onFailure { report(it.message ?: "Login gagal.") }
                         }
                     }
-                }
-            ) { padding ->
-                if (detail != null) {
-                    ModuleDetail(detail!!, { detail = null }, Modifier.padding(padding))
-                } else when (tab) {
-                    0 -> Dashboard(modules, { detail = modules[it] }, Modifier.padding(padding))
-                    1 -> SimpleModulePage("Tour & Turnamen", modules.subList(2, 4), { detail = it }, Modifier.padding(padding))
-                    2 -> SimpleModulePage("Pusat Pembayaran", modules.subList(4, 6), { detail = it }, Modifier.padding(padding))
-                    3 -> ModuleDetail(modules[1], {}, Modifier.padding(padding))
-                    else -> SimpleModulePage("Menu Pengelola", modules, { detail = it }, Modifier.padding(padding))
+                )
+                else -> Scaffold(
+                    containerColor = Navy,
+                    bottomBar = {
+                        NavigationBar(containerColor = Panel) {
+                            listOf("Beranda", "Tour", "PAY", "Member", "Akun").forEachIndexed { i, label ->
+                                NavigationBarItem(
+                                    selected = tab == i && detail == null,
+                                    onClick = { tab = i; detail = null },
+                                    icon = { Text(listOf("⌂", "🏆", "▣", "♟", "☻")[i], fontSize = 18.sp) },
+                                    label = { Text(label, fontSize = 10.sp) }
+                                )
+                            }
+                        }
+                    }
+                ) { padding ->
+                    if (detail != null) {
+                        ModuleDetail(detail!!, { detail = null }, Modifier.padding(padding))
+                    } else when (tab) {
+                        0 -> Dashboard(modules, session!!, { detail = modules[it] }, Modifier.padding(padding))
+                        1 -> SimpleModulePage("Tour & Turnamen", modules.subList(2, 4), { detail = it }, Modifier.padding(padding))
+                        2 -> SimpleModulePage("Pusat Pembayaran", modules.subList(4, 6), { detail = it }, Modifier.padding(padding))
+                        3 -> ModuleDetail(modules[1], {}, Modifier.padding(padding))
+                        else -> AccountPage(session!!, onLogout = {
+                            SessionStore.clear(context)
+                            session = null
+                            tab = 0
+                        }, modifier = Modifier.padding(padding))
+                    }
                 }
             }
         }
@@ -84,7 +130,81 @@ private fun SwebeManagementApp() {
 }
 
 @Composable
-private fun Dashboard(modules: List<Module>, open: (Int) -> Unit, modifier: Modifier = Modifier) {
+private fun LoginScreen(onLogin: (String, String, (String?) -> Unit) -> Unit) {
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    Column(
+        Modifier.fillMaxSize().background(Navy).padding(horizontal = 26.dp),
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text("SWEBE", color = White, fontSize = 32.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
+        Text("M A N A G E M E N T", color = Blue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(34.dp))
+        Text("Selamat datang kembali", color = White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+        Text("Masuk menggunakan akun pengelola SWEBE.", color = Muted, fontSize = 12.sp)
+        Spacer(Modifier.height(24.dp))
+        OutlinedTextField(
+            value = email, onValueChange = { email = it; error = null },
+            modifier = Modifier.fillMaxWidth(), singleLine = true,
+            label = { Text("Email pengelola") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+            colors = loginFieldColors()
+        )
+        Spacer(Modifier.height(12.dp))
+        OutlinedTextField(
+            value = password, onValueChange = { password = it; error = null },
+            modifier = Modifier.fillMaxWidth(), singleLine = true,
+            label = { Text("Kata sandi") },
+            visualTransformation = PasswordVisualTransformation(),
+            colors = loginFieldColors()
+        )
+        if (error != null) {
+            Spacer(Modifier.height(10.dp))
+            Text(error!!, color = Color(0xFFFF8585), fontSize = 12.sp)
+        }
+        Spacer(Modifier.height(20.dp))
+        Button(
+            onClick = {
+                loading = true
+                onLogin(email.trim(), password) { message -> error = message; loading = message == null && error == null }
+            },
+            enabled = !loading && email.isNotBlank() && password.isNotBlank(),
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Purple),
+            shape = RoundedCornerShape(14.dp)
+        ) {
+            if (loading) CircularProgressIndicator(Modifier.size(20.dp), color = White, strokeWidth = 2.dp)
+            else Text("MASUK", fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(18.dp))
+        Text("Akses hanya untuk akun dengan peran pengelola aktif.", color = Muted, fontSize = 10.sp)
+    }
+}
+
+@Composable
+private fun loginFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedTextColor = White, unfocusedTextColor = White,
+    focusedBorderColor = Blue, unfocusedBorderColor = Color(0xFF344462),
+    focusedLabelColor = Blue, unfocusedLabelColor = Muted,
+    cursorColor = Blue
+)
+
+@Composable
+private fun Dashboard(session: StaffSession, open: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val modules = listOf(
+        Module("⚙", "Pengaturan Website", "Banner, menu, tema, konten"),
+        Module("♟", "Manajemen Member", "Data, status, riwayat, promo"),
+        Module("🏆", "FT 5K / Tour Online", "Sesi, peserta, grup WhatsApp"),
+        Module("▦", "Tour Offline", "Event BR/CS, slot, pembayaran"),
+        Module("▣", "SWEBE PAY", "Invoice, transaksi, rekonsiliasi"),
+        Module("▣", "PAY Bridge", "Perangkat, koneksi, log"),
+        Module("▥", "Laporan & Analitik", "Pendapatan dan performa"),
+        Module("♜", "Admin & Hak Akses", "Staf dan izin pengelolaan"),
+        Module("♧", "Notifikasi", "Aktivitas dan peringatan sistem"),
+        Module("↻", "Pembaruan Aplikasi", "Versi dan update aman")
+    )
     LazyColumn(
         modifier.fillMaxSize(),
         contentPadding = PaddingValues(18.dp),
@@ -110,13 +230,13 @@ private fun Dashboard(modules: List<Module>, open: (Int) -> Unit, modifier: Modi
             ) {
                 Text("PUSAT KENDALI SWEBE", color = Color(0xFFD9D3FF), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
                 Spacer(Modifier.height(10.dp))
-                Text("Halo, Pengelola 👋", color = White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text("Halo, ${session.displayName ?: "Pengelola"} 👋", color = White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 Text("Semua aktivitas SWEBE dalam satu aplikasi.", color = Color(0xFFD0D9EF), fontSize = 12.sp)
                 Spacer(Modifier.height(18.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(8.dp).background(Green, CircleShape))
                     Spacer(Modifier.width(7.dp))
-                    Text("Tampilan awal • koneksi API belum aktif", color = Green, fontSize = 10.sp)
+                    Text("Akses ${session.role.uppercase()} terverifikasi", color = Green, fontSize = 10.sp)
                 }
             }
         }
@@ -124,8 +244,8 @@ private fun Dashboard(modules: List<Module>, open: (Int) -> Unit, modifier: Modi
             Text("Ringkasan Hari Ini", color = White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Metric("Pendapatan", "—", "Menunggu API", Modifier.weight(1f))
-                Metric("Pendaftar", "—", "Menunggu API", Modifier.weight(1f))
+                Metric("Pendapatan", "—", "API berikutnya", Modifier.weight(1f))
+                Metric("Pendaftar", "—", "API berikutnya", Modifier.weight(1f))
             }
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -174,7 +294,7 @@ private fun SimpleModulePage(title: String, modules: List<Module>, open: (Module
         Text(title, color = White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(18.dp))
         modules.forEach { ModuleCard(it, Modifier.fillMaxWidth().padding(bottom = 10.dp)) { open(it) } }
-        Text("Data akan tampil setelah koneksi API pengelola diaktifkan.", color = Muted, fontSize = 11.sp)
+        Text("Data akan tampil setelah API modul dihubungkan.", color = Muted, fontSize = 11.sp)
     }
 }
 
@@ -192,6 +312,20 @@ private fun ModuleDetail(module: Module, back: () -> Unit, modifier: Modifier = 
             Text("Modul disiapkan", color = Green, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(7.dp))
             Text("Tampilan modul sedang dibangun. Data SWEBE akan dihubungkan setelah API dan hak akses diverifikasi.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
+        }
+    }
+}
+
+@Composable
+private fun AccountPage(session: StaffSession, onLogout: () -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxSize().padding(20.dp)) {
+        Text("Akun Pengelola", color = White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(18.dp))
+        Text(session.displayName ?: "Pengelola SWEBE", color = White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text("Peran: ${session.role.uppercase()}", color = Muted, fontSize = 12.sp)
+        Spacer(Modifier.height(24.dp))
+        OutlinedButton(onClick = onLogout, modifier = Modifier.fillMaxWidth()) {
+            Text("Keluar dari aplikasi", color = White)
         }
     }
 }
