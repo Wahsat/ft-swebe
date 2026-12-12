@@ -32,13 +32,13 @@ import org.json.JSONObject
 import java.text.NumberFormat
 import java.util.Locale
 
-private val Navy = Color(0xFF070D1D)
-private val Panel = Color(0xFF111C34)
-private val Purple = Color(0xFF873CFF)
-private val Blue = Color(0xFF268BFF)
-private val Muted = Color(0xFF9EABC5)
-private val White = Color(0xFFF5F7FF)
-private val Green = Color(0xFF29D98B)
+private val Navy = Color(0xFFF4F7FC)
+private val Panel = Color(0xFFFFFFFF)
+private val Purple = Color(0xFF6D3FE8)
+private val Blue = Color(0xFF2563EB)
+private val Muted = Color(0xFF64748B)
+private val White = Color(0xFF172033)
+private val Green = Color(0xFF059669)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -81,7 +81,18 @@ private fun SwebeManagementApp() {
         Module("↻", "Pembaruan Aplikasi", "Versi dan update aman")
     )
 
-    MaterialTheme {
+    MaterialTheme(
+        colorScheme = lightColorScheme(
+            primary = Purple,
+            secondary = Blue,
+            background = Navy,
+            surface = Panel,
+            onPrimary = Color.White,
+            onSecondary = Color.White,
+            onBackground = White,
+            onSurface = White
+        )
+    ) {
         Surface(Modifier.fillMaxSize(), color = Navy) {
             when {
                 checking -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
