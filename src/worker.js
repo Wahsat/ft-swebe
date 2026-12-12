@@ -249,7 +249,7 @@ export default {
           const base=env.SUPABASE_URL,key=env.SUPABASE_SECRET_KEY;if(!base||!key)return json({ok:false,error:"Server belum dikonfigurasi."},503);
           await syncExpiredOfflinePayments(base,key);
           const h={apikey:key,authorization:"Bearer "+key,"content-type":"application/json"};
-          const makeEventUrl=(withVisibility)=>{const u=new URL("/rest/v1/offline_events",base);u.searchParams.set("select",withVisibility?"id,title,description,poster_url,event_date,location,registration_fee,status,is_homepage_visible,is_archived":"id,title,description,poster_url,event_date,location,registration_fee,status");u.searchParams.set("status","eq.open");u.searchParams.set("event_date","gte."+new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Jakarta",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date()));if(withVisibility){u.searchParams.set("is_homepage_visible","eq.true");u.searchParams.set("is_archived","eq.false");}u.searchParams.set("order","event_date.asc");return u;};
+          const makeEventUrl=(withVisibility)=>{const u=new URL("/rest/v1/offline_events",base);u.searchParams.set("select",withVisibility?"id,title,description,poster_url,event_date,location,registration_fee,status,allow_dp,is_homepage_visible,is_archived":"id,title,description,poster_url,event_date,location,registration_fee,status,allow_dp");u.searchParams.set("status","eq.open");u.searchParams.set("event_date","gte."+new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Jakarta",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date()));if(withVisibility){u.searchParams.set("is_homepage_visible","eq.true");u.searchParams.set("is_archived","eq.false");}u.searchParams.set("order","event_date.asc");return u;};
           let er=await fetch(makeEventUrl(true),{headers:h});let supportsVisibility=true;
           if(!er.ok){const detail=await er.clone().text();if(/is_homepage_visible|is_archived|column .* does not exist/i.test(detail)){supportsVisibility=false;er=await fetch(makeEventUrl(false),{headers:h});}}
           if(!er.ok)return json({ok:false,error:"Gagal memuat turnamen."},502);
@@ -948,7 +948,7 @@ export default {
               normalized.push({mode,max_slots:max,allow_multi_slot:multi,max_slots_per_team:perTeam,whatsapp_group_url:link||null});
             }
             if(new Set(normalized.map(x=>x.mode)).size!==normalized.length)return json({ok:false,error:"Mode turnamen tidak boleh duplikat."},400);
-            const create=await fetch(new URL("/rest/v1/offline_events",ctx.supabaseUrl),{method:"POST",headers:{...headers,Prefer:"return=representation"},body:JSON.stringify({title,description:description||null,poster_url:String(body.posterUrl||"").trim()||null,event_date:eventDate,location:location||null,registration_fee:fee,status:body.status==="open"?"open":"draft",created_by:ctx.user.id}),signal:AbortSignal.timeout(10000)});
+            const create=await fetch(new URL("/rest/v1/offline_events",ctx.supabaseUrl),{method:"POST",headers:{...headers,Prefer:"return=representation"},body:JSON.stringify({title,description:description||null,poster_url:String(body.posterUrl||"").trim()||null,event_date:eventDate,location:location||null,registration_fee:fee,allow_dp:!!body.allowDp,status:body.status==="open"?"open":"draft",created_by:ctx.user.id}),signal:AbortSignal.timeout(10000)});
             if(!create.ok){const d=await create.text();return json({ok:false,error:"Gagal membuat turnamen: "+d.slice(0,500)},502);}
             const event=(await create.json())[0];
             const modeCreate=await fetch(new URL("/rest/v1/offline_event_modes",ctx.supabaseUrl),{method:"POST",headers:{...headers,Prefer:"return=representation"},body:JSON.stringify(normalized.map(m=>({...m,event_id:event.id}))),signal:AbortSignal.timeout(10000)});
@@ -965,6 +965,7 @@ export default {
             if(body.eventDate!==undefined)patch.event_date=body.eventDate;
             if(body.location!==undefined)patch.location=String(body.location).trim()||null;
             if(body.registrationFee!==undefined){const n=Number(body.registrationFee);if(!Number.isSafeInteger(n)||n<1)return json({ok:false,error:"Harga pendaftaran tidak valid."},400);patch.registration_fee=n;}
+            if(body.allowDp!==undefined)patch.allow_dp=!!body.allowDp;
             if(body.status!==undefined&&!["draft","open","closed","completed","cancelled"].includes(body.status))return json({ok:false,error:"Status turnamen tidak valid."},400);else if(body.status!==undefined)patch.status=body.status;
             if(body.homepageVisible!==undefined)patch.is_homepage_visible=!!body.homepageVisible;
             if(body.archived!==undefined)patch.is_archived=!!body.archived;
