@@ -24,14 +24,14 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-private val ModuleNavy = Color(0xFF070D1D)
-private val ModulePanel = Color(0xFF111C34)
-private val ModulePurple = Color(0xFF873CFF)
-private val ModuleBlue = Color(0xFF268BFF)
-private val ModuleWhite = Color(0xFFF5F7FF)
-private val ModuleMuted = Color(0xFF9EABC5)
-private val ModuleGreen = Color(0xFF29D98B)
-private val ModuleRed = Color(0xFFFF8585)
+private val ModuleNavy = Color(0xFFF4F7FC)
+private val ModulePanel = Color(0xFFFFFFFF)
+private val ModulePurple = Color(0xFF6D3FE8)
+private val ModuleBlue = Color(0xFF2563EB)
+private val ModuleWhite = Color(0xFF172033)
+private val ModuleMuted = Color(0xFF64748B)
+private val ModuleGreen = Color(0xFF059669)
+private val ModuleRed = Color(0xFFDC2626)
 
 @Composable
 fun ManagementModuleScreen(
@@ -154,58 +154,135 @@ fun ManagementModuleScreen(
 
 @Composable
 private fun WebsiteSettingsContent(session: StaffSession, data: JSONObject, onSaved: (String) -> Unit) {
-    var configText by remember(data) {
-        val defaults = JSONObject()
-            .put("brandName", "SWEBE")
-            .put("announcementEnabled", false)
-            .put("announcementTitle", "")
-            .put("announcementText", "")
-            .put("showOffline", true)
-            .put("showScrim", true)
-            .put("showCommunity", true)
-            .put("showShop", true)
-            .put("showAbout", true)
-            .put("communityBoyolaliUrl", "")
-            .put("scrimGroupUrl", "")
-            .put("channelUrl", "")
-            .put("adminChatUrl", "")
-            .put("seoTitle", "")
-            .put("seoDescription", "")
-            .put("footerText", "")
-            .put("maintenanceEnabled", false)
-            .put("maintenanceMessage", "")
-        val current = data.optJSONObject("config") ?: JSONObject()
-        defaults.keys().forEach { key -> if (current.has(key)) defaults.put(key, current.get(key)) }
-        mutableStateOf(defaults.toString(2))
-    }
+    val config = data.optJSONObject("config") ?: JSONObject()
+    var brandName by remember(data) { mutableStateOf(config.optString("brandName", "SWEBE PORTAL")) }
+    var announcementEnabled by remember(data) { mutableStateOf(config.optBoolean("announcementEnabled")) }
+    var announcementTitle by remember(data) { mutableStateOf(config.optString("announcementTitle")) }
+    var announcementText by remember(data) { mutableStateOf(config.optString("announcementText")) }
+    var showOffline by remember(data) { mutableStateOf(config.optBoolean("showOffline", true)) }
+    var showScrim by remember(data) { mutableStateOf(config.optBoolean("showScrim", true)) }
+    var showCommunity by remember(data) { mutableStateOf(config.optBoolean("showCommunity", true)) }
+    var showShop by remember(data) { mutableStateOf(config.optBoolean("showShop", true)) }
+    var showAbout by remember(data) { mutableStateOf(config.optBoolean("showAbout", true)) }
+    var communityUrl by remember(data) { mutableStateOf(config.optString("communityBoyolaliUrl")) }
+    var scrimUrl by remember(data) { mutableStateOf(config.optString("scrimGroupUrl")) }
+    var channelUrl by remember(data) { mutableStateOf(config.optString("channelUrl")) }
+    var adminUrl by remember(data) { mutableStateOf(config.optString("adminChatUrl")) }
+    var seoTitle by remember(data) { mutableStateOf(config.optString("seoTitle")) }
+    var seoDescription by remember(data) { mutableStateOf(config.optString("seoDescription")) }
+    var footerText by remember(data) { mutableStateOf(config.optString("footerText")) }
+    var maintenanceEnabled by remember(data) { mutableStateOf(config.optBoolean("maintenanceEnabled")) }
+    var maintenanceMessage by remember(data) { mutableStateOf(config.optString("maintenanceMessage")) }
     var saving by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    Column(Modifier.fillMaxSize()) {
-        Text("Konfigurasi portal", color = ModuleWhite, fontWeight = FontWeight.Bold)
-        Text("Edit JSON konfigurasi yang didukung API website. Jangan menghapus properti yang tidak ingin diubah.", color = ModuleMuted, fontSize = 11.sp)
-        Spacer(Modifier.height(8.dp))
+
+    @Composable fun section(title: String, description: String? = null) {
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, color = ModuleWhite, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            if (description != null) Text(description, color = ModuleMuted, fontSize = 11.sp)
+        }
+    }
+    @Composable fun fieldLabel(label: String, value: String, onValue: (String) -> Unit, singleLine: Boolean = true) {
         OutlinedTextField(
-            value = configText, onValueChange = { configText = it }, modifier = Modifier.fillMaxWidth().weight(1f),
-            minLines = 10, textStyle = androidx.compose.ui.text.TextStyle(color = ModuleWhite, fontSize = 11.sp),
-            label = { Text("Konfigurasi JSON") }
+            value = value, onValueChange = onValue, modifier = Modifier.fillMaxWidth(),
+            label = { Text(label) }, singleLine = singleLine,
+            minLines = if (singleLine) 1 else 3,
+            textStyle = androidx.compose.ui.text.TextStyle(color = ModuleWhite, fontSize = 13.sp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = ModuleWhite, unfocusedTextColor = ModuleWhite,
+                focusedBorderColor = ModulePurple, unfocusedBorderColor = Color(0xFFCBD5E1),
+                focusedLabelColor = ModulePurple, unfocusedLabelColor = ModuleMuted,
+                cursorColor = ModulePurple
+            )
         )
-        Spacer(Modifier.height(8.dp))
-        Button(
-            enabled = !saving,
-            onClick = {
-                val parsed = runCatching { JSONObject(configText) }.getOrNull()
-                if (parsed == null) { onSaved("JSON tidak valid. Periksa format terlebih dahulu."); return@Button }
-                saving = true
-                scope.launch {
-                    val result = runCatching {
-                        withContext(Dispatchers.IO) { ManagementApi.put(session.accessToken, "/api/owner/website-settings/config", parsed) }
+    }
+    @Composable fun toggle(label: String, checked: Boolean, onChecked: (Boolean) -> Unit, detail: String? = null) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(label, color = ModuleWhite, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                if (detail != null) Text(detail, color = ModuleMuted, fontSize = 10.sp)
+            }
+            Switch(checked = checked, onCheckedChange = onChecked)
+        }
+    }
+
+    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Column(Modifier.fillMaxWidth().background(ModulePanel, RoundedCornerShape(16.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                section("Identitas website", "Atur nama brand yang tampil pada portal SWEBE.")
+                fieldLabel("Nama brand", brandName, { brandName = it })
+            }
+        }
+        item {
+            Column(Modifier.fillMaxWidth().background(ModulePanel, RoundedCornerShape(16.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                section("Pengumuman / banner", "Informasi penting yang ingin ditampilkan kepada pengunjung.")
+                toggle("Aktifkan pengumuman", announcementEnabled, { announcementEnabled = it })
+                fieldLabel("Judul pengumuman", announcementTitle, { announcementTitle = it })
+                fieldLabel("Isi pengumuman", announcementText, { announcementText = it }, false)
+            }
+        }
+        item {
+            Column(Modifier.fillMaxWidth().background(ModulePanel, RoundedCornerShape(16.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                section("Tampilan menu website", "Pilih menu yang ingin ditampilkan pada halaman utama.")
+                toggle("Info Tour Offline", showOffline, { showOffline = it })
+                toggle("Scrim / Tour Online", showScrim, { showScrim = it })
+                toggle("Komunitas", showCommunity, { showCommunity = it })
+                toggle("Swebe Shop", showShop, { showShop = it })
+                toggle("Tentang SWEBE", showAbout, { showAbout = it })
+            }
+        }
+        item {
+            Column(Modifier.fillMaxWidth().background(ModulePanel, RoundedCornerShape(16.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                section("Tautan komunitas", "Gunakan tautan HTTPS yang masih aktif.")
+                fieldLabel("Grup komunitas Boyolali", communityUrl, { communityUrl = it })
+                fieldLabel("Grup scrim", scrimUrl, { scrimUrl = it })
+                fieldLabel("Channel informasi", channelUrl, { channelUrl = it })
+                fieldLabel("Chat admin", adminUrl, { adminUrl = it })
+            }
+        }
+        item {
+            Column(Modifier.fillMaxWidth().background(ModulePanel, RoundedCornerShape(16.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                section("SEO dan footer", "Informasi untuk mesin pencari dan bagian bawah website.")
+                fieldLabel("Judul SEO", seoTitle, { seoTitle = it })
+                fieldLabel("Deskripsi SEO", seoDescription, { seoDescription = it }, false)
+                fieldLabel("Teks footer", footerText, { footerText = it })
+            }
+        }
+        item {
+            Column(Modifier.fillMaxWidth().background(ModulePanel, RoundedCornerShape(16.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                section("Mode pemeliharaan", "Gunakan saat website sedang diperbaiki. Pastikan dinonaktifkan setelah selesai.")
+                toggle("Aktifkan maintenance", maintenanceEnabled, { maintenanceEnabled = it })
+                fieldLabel("Pesan maintenance", maintenanceMessage, { maintenanceMessage = it }, false)
+            }
+        }
+        item {
+            Button(
+                enabled = !saving && brandName.isNotBlank(),
+                onClick = {
+                    val configJson = JSONObject()
+                        .put("brandName", brandName.trim())
+                        .put("announcementEnabled", announcementEnabled)
+                        .put("announcementTitle", announcementTitle)
+                        .put("announcementText", announcementText)
+                        .put("showOffline", showOffline).put("showScrim", showScrim)
+                        .put("showCommunity", showCommunity).put("showShop", showShop).put("showAbout", showAbout)
+                        .put("communityBoyolaliUrl", communityUrl.trim()).put("scrimGroupUrl", scrimUrl.trim())
+                        .put("channelUrl", channelUrl.trim()).put("adminChatUrl", adminUrl.trim())
+                        .put("seoTitle", seoTitle).put("seoDescription", seoDescription).put("footerText", footerText)
+                        .put("maintenanceEnabled", maintenanceEnabled).put("maintenanceMessage", maintenanceMessage)
+                    saving = true
+                    scope.launch {
+                        val result = runCatching { withContext(Dispatchers.IO) {
+                            ManagementApi.put(session.accessToken, "/api/owner/website-settings/config", configJson)
+                        } }
+                        saving = false
+                        onSaved(result.fold({ "Pengaturan website berhasil disimpan." }, { it.message ?: "Gagal menyimpan pengaturan." }))
                     }
-                    saving = false
-                    onSaved(result.fold({ "Pengaturan website berhasil disimpan." }, { it.message ?: "Gagal menyimpan pengaturan." }))
-                }
-            },
-            colors = ButtonDefaults.buttonColors(containerColor = ModulePurple)
-        ) { Text(if (saving) "Menyimpan…" else "Simpan pengaturan") }
+                },
+                modifier = Modifier.fillMaxWidth().height(50.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = ModulePurple)
+            ) { Text(if (saving) "Menyimpan pengaturan…" else "Simpan pengaturan website") }
+        }
     }
 }
 
