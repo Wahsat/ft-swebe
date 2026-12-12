@@ -1,0 +1,378 @@
+package site.swebe.management
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+
+private val ModuleNavy = Color(0xFF070D1D)
+private val ModulePanel = Color(0xFF111C34)
+private val ModulePurple = Color(0xFF873CFF)
+private val ModuleBlue = Color(0xFF268BFF)
+private val ModuleWhite = Color(0xFFF5F7FF)
+private val ModuleMuted = Color(0xFF9EABC5)
+private val ModuleGreen = Color(0xFF29D98B)
+private val ModuleRed = Color(0xFFFF8585)
+
+@Composable
+fun ManagementModuleScreen(
+    session: StaffSession,
+    title: String,
+    subtitle: String,
+    icon: String,
+    back: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val scope = rememberCoroutineScope()
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var payload by remember { mutableStateOf(JSONObject()) }
+    var notice by remember { mutableStateOf<String?>(null) }
+    var refreshKey by remember { mutableIntStateOf(0) }
+
+    val endpoint = when (title) {
+        "Pengaturan Website" -> "/api/owner/website-settings"
+        "Manajemen Member" -> "/api/owner/members"
+        "FT 5K / Tour Online" -> "/api/owner/sessions"
+        "Tour Offline" -> "/api/owner/offline/events"
+        "SWEBE PAY" -> "/api/owner/payments"
+        "Laporan & Analitik", "Notifikasi" -> "/api/owner/overview"
+        "Admin & Hak Akses" -> "/api/owner/admins"
+        else -> null
+    }
+
+    fun refresh() {
+        if (endpoint == null) return
+        loading = true
+        error = null
+        scope.launch {
+            val result = runCatching {
+                withContext(Dispatchers.IO) { ManagementApi.get(session.accessToken, endpoint) }
+            }
+            result.onSuccess { payload = it }
+            result.onFailure { error = it.message ?: "Gagal mengambil data dari server." }
+            loading = false
+        }
+    }
+
+    LaunchedEffect(title, session.accessToken, refreshKey) { refresh() }
+
+    Column(modifier.fillMaxSize().background(ModuleNavy).padding(16.dp)) {
+        Text("‹  Kembali", color = ModuleBlue, fontSize = 14.sp, modifier = Modifier.clickable(onClick = back))
+        Spacer(Modifier.height(16.dp))
+        Text(icon, color = ModulePurple, fontSize = 30.sp)
+        Text(title, color = ModuleWhite, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text(subtitle, color = ModuleMuted, fontSize = 11.sp)
+        Spacer(Modifier.height(12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Button(onClick = { refreshKey++ }, enabled = !loading && endpoint != null, colors = ButtonDefaults.buttonColors(containerColor = ModulePurple)) {
+                Text(if (loading) "Memuat…" else "Muat ulang")
+            }
+            if (endpoint != null) Text("Data server SWEBE", color = ModuleGreen, fontSize = 10.sp)
+        }
+        if (notice != null) {
+            Spacer(Modifier.height(8.dp))
+            Text(notice!!, color = ModuleGreen, fontSize = 12.sp)
+        }
+        if (error != null) {
+            Spacer(Modifier.height(8.dp))
+            Text(error!!, color = ModuleRed, fontSize = 12.sp)
+        }
+        if (loading) {
+            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = ModuleBlue)
+            }
+        } else {
+            when (title) {
+                "Pengaturan Website" -> WebsiteSettingsContent(session, payload, onSaved = { notice = it; refreshKey++ })
+                "Manajemen Member" -> MemberContent(session, payload, onChanged = { notice = it; refreshKey++ })
+                "Admin & Hak Akses" -> AdminContent(session, payload, onChanged = { notice = it; refreshKey++ })
+                "FT 5K / Tour Online" -> SessionContent(session, payload, onChanged = { notice = it; refreshKey++ })
+                "Tour Offline" -> OfflineContent(session, payload, onChanged = { notice = it; refreshKey++ })
+                "SWEBE PAY" -> PaymentContent(payload)
+                "Laporan & Analitik" -> OverviewContent(payload)
+                "Notifikasi" -> ActivityContent(payload)
+                "PAY Bridge" -> PlaceholderContent(
+                    "PAY Bridge belum dapat diaktifkan melalui aplikasi.",
+                    "Backend saat ini belum menyediakan endpoint pairing, autentikasi perangkat, atau penerimaan observasi Bridge untuk aplikasi Android. Saya tidak akan menghubungkannya ke tabel secara langsung atau menganggap notifikasi sebagai bukti pembayaran."
+                )
+                "Pembaruan Aplikasi" -> PlaceholderContent(
+                    "Pembaruan aplikasi",
+                    "Pemeriksaan versi dan pemasangan APK bertanda tangan permanen belum diaktifkan. APK debug tidak boleh dipakai sebagai jalur update produksi."
+                )
+                else -> PlaceholderContent("Modul belum tersedia", "Endpoint modul belum dikonfigurasi.")
+            }
+        }
+    }
+}
+
+@Composable
+private fun WebsiteSettingsContent(session: StaffSession, data: JSONObject, onSaved: (String) -> Unit) {
+    var configText by remember(data) { mutableStateOf(data.optJSONObject("config")?.toString(2) ?: "{}") }
+    var saving by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    Column(Modifier.fillMaxWidth().weight(1f)) {
+        Text("Konfigurasi portal", color = ModuleWhite, fontWeight = FontWeight.Bold)
+        Text("Edit JSON konfigurasi yang didukung API website. Jangan menghapus properti yang tidak ingin diubah.", color = ModuleMuted, fontSize = 11.sp)
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            value = configText, onValueChange = { configText = it }, modifier = Modifier.fillMaxWidth().weight(1f),
+            minLines = 10, textStyle = androidx.compose.ui.text.TextStyle(color = ModuleWhite, fontSize = 11.sp),
+            label = { Text("Konfigurasi JSON") }
+        )
+        Spacer(Modifier.height(8.dp))
+        Button(
+            enabled = !saving,
+            onClick = {
+                val parsed = runCatching { JSONObject(configText) }.getOrNull()
+                if (parsed == null) { onSaved("JSON tidak valid. Periksa format terlebih dahulu."); return@Button }
+                saving = true
+                scope.launch {
+                    val result = runCatching {
+                        withContext(Dispatchers.IO) { ManagementApi.put(session.accessToken, "/api/owner/website-settings/config", parsed) }
+                    }
+                    saving = false
+                    onSaved(result.fold({ "Pengaturan website berhasil disimpan." }, { it.message ?: "Gagal menyimpan pengaturan." }))
+                }
+            },
+            colors = ButtonDefaults.buttonColors(containerColor = ModulePurple)
+        ) { Text(if (saving) "Menyimpan…" else "Simpan pengaturan") }
+    }
+}
+
+@Composable
+private fun MemberContent(session: StaffSession, data: JSONObject, onChanged: (String) -> Unit) {
+    val rows = remember(data) { data.optJSONArray("members") ?: JSONArray() }
+    val scope = rememberCoroutineScope()
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().weight(1f)) {
+        item { Text("Daftar Member: ${rows.length()}", color = ModuleWhite, fontWeight = FontWeight.Bold) }
+        items(rows.length()) { index ->
+            val member = rows.optJSONObject(index) ?: JSONObject()
+            val id = member.optString("id")
+            val email = member.optString("email")
+            val active = member.isNull("bannedUntil") || member.optString("bannedUntil").isBlank()
+            Column(Modifier.fillMaxWidth().background(ModulePanel, RoundedCornerShape(14.dp)).padding(12.dp)) {
+                Text(member.optString("fullName").ifBlank { "Member" }, color = ModuleWhite, fontWeight = FontWeight.Bold)
+                Text(email, color = ModuleMuted, fontSize = 11.sp)
+                Text(if (active) "Aktif" else "Dinonaktifkan", color = if (active) ModuleGreen else ModuleRed, fontSize = 10.sp)
+                TextButton(onClick = {
+                    scope.launch {
+                        val result = runCatching { withContext(Dispatchers.IO) { ManagementApi.patch(session.accessToken, "/api/owner/members", JSONObject().put("userId", id).put("isActive", !active)) } }
+                        onChanged(result.fold({ "Status member diperbarui." }, { it.message ?: "Gagal mengubah status member." }))
+                    }
+                }) { Text(if (active) "Nonaktifkan member" else "Aktifkan member", color = ModuleBlue) }
+            }
+        }
+        if (rows.length() == 0) item { Text("Belum ada data member atau akun tidak memiliki izin.", color = ModuleMuted, fontSize = 12.sp) }
+    }
+}
+
+@Composable
+private fun AdminContent(session: StaffSession, data: JSONObject, onChanged: (String) -> Unit) {
+    val rows = remember(data) { data.optJSONArray("admins") ?: JSONArray() }
+    val scope = rememberCoroutineScope()
+    var name by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var creating by remember { mutableStateOf(false) }
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().weight(1f)) {
+        item {
+            Text("Tambah Admin", color = ModuleWhite, fontWeight = FontWeight.Bold)
+            OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Nama admin") }, singleLine = true)
+            OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), label = { Text("Email admin") }, singleLine = true)
+            OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("Password sementara (min. 8 karakter)") }, singleLine = true)
+            Button(enabled = !creating && name.isNotBlank() && email.isNotBlank() && password.length >= 8, onClick = {
+                creating = true
+                scope.launch {
+                    val result = runCatching { withContext(Dispatchers.IO) { ManagementApi.post(session.accessToken, "/api/owner/admins", JSONObject().put("displayName", name).put("email", email).put("password", password)) } }
+                    creating = false
+                    if (result.isSuccess) { name = ""; email = ""; password = "" }
+                    onChanged(result.fold({ "Admin berhasil dibuat." }, { it.message ?: "Gagal membuat admin." }))
+                }
+            }, colors = ButtonDefaults.buttonColors(containerColor = ModulePurple)) { Text(if (creating) "Membuat…" else "Buat Admin") }
+        }
+        item { Text("Daftar Admin", color = ModuleWhite, fontWeight = FontWeight.Bold) }
+        items(rows.length()) { index ->
+            val admin = rows.optJSONObject(index) ?: JSONObject()
+            val id = admin.optString("user_id")
+            val active = admin.optBoolean("is_active")
+            Row(Modifier.fillMaxWidth().background(ModulePanel, RoundedCornerShape(12.dp)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(admin.optString("display_name").ifBlank { "Admin" }, color = ModuleWhite, fontWeight = FontWeight.SemiBold)
+                    Text(if (active) "Aktif" else "Nonaktif", color = if (active) ModuleGreen else ModuleRed, fontSize = 10.sp)
+                }
+                TextButton(onClick = {
+                    scope.launch {
+                        val result = runCatching { withContext(Dispatchers.IO) { ManagementApi.patch(session.accessToken, "/api/owner/admins", JSONObject().put("userId", id).put("isActive", !active)) } }
+                        onChanged(result.fold({ "Status admin diperbarui." }, { it.message ?: "Gagal mengubah admin." }))
+                    }
+                }) { Text(if (active) "Nonaktifkan" else "Aktifkan", color = ModuleBlue) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SessionContent(session: StaffSession, data: JSONObject, onChanged: (String) -> Unit) {
+    val rows = remember(data) { data.optJSONArray("sessions") ?: JSONArray() }
+    val scope = rememberCoroutineScope()
+    var waData by remember { mutableStateOf(JSONObject()) }
+    var waLoading by remember { mutableStateOf(true) }
+    LaunchedEffect(session.accessToken) {
+        waLoading = true
+        runCatching { withContext(Dispatchers.IO) { ManagementApi.get(session.accessToken, "/api/owner/whatsapp") } }
+            .onSuccess { waData = it }
+        waLoading = false
+    }
+    val waRows = waData.optJSONArray("sessions") ?: JSONArray()
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().weight(1f)) {
+        item { Text("Sesi FT 5K hari operasional", color = ModuleWhite, fontWeight = FontWeight.Bold) }
+        items(rows.length()) { index ->
+            val row = rows.optJSONObject(index) ?: JSONObject()
+            val id = row.optString("id")
+            Column(Modifier.fillMaxWidth().background(ModulePanel, RoundedCornerShape(12.dp)).padding(12.dp)) {
+                Text(row.optString("session_name"), color = ModuleWhite, fontWeight = FontWeight.Bold)
+                Text("${row.optString("operational_date")} • ${row.optString("starts_at")}", color = ModuleMuted, fontSize = 11.sp)
+                Text("Status: ${row.optString("display_status")} • Slot tersedia: ${row.optString("available_slots")}", color = ModuleBlue, fontSize = 10.sp)
+            }
+        }
+        item { Text(if (waLoading) "Memuat link grup WhatsApp…" else "Pengaturan link WhatsApp", color = ModuleWhite, fontWeight = FontWeight.Bold) }
+        items(waRows.length()) { index ->
+            val row = waRows.optJSONObject(index) ?: JSONObject()
+            val id = row.optString("id")
+            var link by remember(id, row.optString("whatsapp_group_url")) { mutableStateOf(row.optString("whatsapp_group_url")) }
+            Column(Modifier.fillMaxWidth().background(ModulePanel, RoundedCornerShape(12.dp)).padding(12.dp)) {
+                Text(row.optString("session_name"), color = ModuleWhite, fontWeight = FontWeight.SemiBold)
+                OutlinedTextField(link, { link = it }, Modifier.fillMaxWidth(), label = { Text("Link grup WhatsApp") }, singleLine = true)
+                Button(onClick = {
+                    scope.launch {
+                        val result = runCatching { withContext(Dispatchers.IO) { ManagementApi.put(session.accessToken, "/api/owner/whatsapp", JSONObject().put("sessionId", id).put("link", link)) } }
+                        onChanged(result.fold({ "Link WhatsApp berhasil disimpan." }, { it.message ?: "Gagal menyimpan link." }))
+                    }
+                }, colors = ButtonDefaults.buttonColors(containerColor = ModulePurple)) { Text("Simpan link") }
+            }
+        }
+        if (rows.length() == 0) item { Text("Tidak ada sesi untuk tanggal operasional saat ini.", color = ModuleMuted, fontSize = 12.sp) }
+    }
+}
+
+@Composable
+private fun OfflineContent(session: StaffSession, data: JSONObject, onChanged: (String) -> Unit) {
+    val rows = remember(data) { data.optJSONArray("events") ?: JSONArray() }
+    val scope = rememberCoroutineScope()
+    var title by remember { mutableStateOf("") }
+    var date by remember { mutableStateOf("") }
+    var location by remember { mutableStateOf("") }
+    var fee by remember { mutableStateOf("30000") }
+    var creating by remember { mutableStateOf(false) }
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().weight(1f)) {
+        item {
+            Text("Buat turnamen offline", color = ModuleWhite, fontWeight = FontWeight.Bold)
+            Text("Form dasar BR. Pengaturan mode CS multi-slot, poster, dan DP akan ditambahkan pada tahap berikutnya.", color = ModuleMuted, fontSize = 10.sp)
+            OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Nama turnamen") }, singleLine = true)
+            OutlinedTextField(date, { date = it }, Modifier.fillMaxWidth(), label = { Text("Tanggal (YYYY-MM-DD)") }, singleLine = true)
+            OutlinedTextField(location, { location = it }, Modifier.fillMaxWidth(), label = { Text("Lokasi") }, singleLine = true)
+            OutlinedTextField(fee, { fee = it.filter(Char::isDigit) }, Modifier.fillMaxWidth(), label = { Text("Biaya per pendaftaran (Rp)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+            Button(enabled = !creating && title.length >= 3 && date.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) && (fee.toLongOrNull() ?: 0L) > 0, onClick = {
+                creating = true
+                val body = JSONObject().put("title", title).put("eventDate", date).put("location", location)
+                    .put("registrationFee", fee.toLong()).put("modes", JSONArray().put(JSONObject().put("mode", "BR").put("maxSlots", 12).put("allowMultiSlot", false).put("maxSlotsPerTeam", 1)))
+                scope.launch {
+                    val result = runCatching { withContext(Dispatchers.IO) { ManagementApi.post(session.accessToken, "/api/owner/offline/events", body) } }
+                    creating = false
+                    if (result.isSuccess) { title = ""; date = ""; location = "" }
+                    onChanged(result.fold({ "Turnamen offline berhasil dibuat sebagai draft." }, { it.message ?: "Gagal membuat turnamen." }))
+                }
+            }, colors = ButtonDefaults.buttonColors(containerColor = ModulePurple)) { Text(if (creating) "Membuat…" else "Buat turnamen BR") }
+        }
+        item { Text("Daftar event offline", color = ModuleWhite, fontWeight = FontWeight.Bold) }
+        items(rows.length()) { index ->
+            val row = rows.optJSONObject(index) ?: JSONObject()
+            Column(Modifier.fillMaxWidth().background(ModulePanel, RoundedCornerShape(12.dp)).padding(12.dp)) {
+                Text(row.optString("title", row.optString("event_name")), color = ModuleWhite, fontWeight = FontWeight.Bold)
+                Text("${row.optString("event_date")} • ${row.optString("location")}", color = ModuleMuted, fontSize = 11.sp)
+                Text("Status: ${row.optString("status")} • Pendaftar: ${row.optString("registration_count")}", color = ModuleBlue, fontSize = 10.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PaymentContent(data: JSONObject) {
+    val rows = remember(data) { data.optJSONArray("payments") ?: JSONArray() }
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().weight(1f)) {
+        item { Text("Riwayat transaksi: ${rows.length()}", color = ModuleWhite, fontWeight = FontWeight.Bold) }
+        items(rows.length()) { index ->
+            val row = rows.optJSONObject(index) ?: JSONObject()
+            Column(Modifier.fillMaxWidth().background(ModulePanel, RoundedCornerShape(12.dp)).padding(12.dp)) {
+                Text(row.optString("source_label", row.optString("source")), color = ModuleWhite, fontWeight = FontWeight.Bold)
+                Text("Kode: ${row.optString("code")} • ${row.optString("status")}", color = ModuleMuted, fontSize = 11.sp)
+                Text("Rp ${row.optString("amount")}", color = ModuleGreen, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text(row.optString("created_at"), color = ModuleMuted, fontSize = 9.sp)
+            }
+        }
+        if (rows.length() == 0) item { Text("Belum ada transaksi.", color = ModuleMuted) }
+    }
+}
+
+@Composable
+private fun OverviewContent(data: JSONObject) {
+    val stats = data.optJSONObject("stats") ?: JSONObject()
+    Column(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        listOf(
+            "Pendapatan total" to "Rp ${stats.optString("revenue", "0")}",
+            "Pendapatan FT 5K" to "Rp ${stats.optString("scrimRevenue", "0")}",
+            "Pendapatan Offline" to "Rp ${stats.optString("offlineRevenue", "0")}",
+            "Pendaftar online" to stats.optString("participants", "0"),
+            "Sesi aktif" to stats.optString("activeSessions", "0"),
+            "Event offline berjalan" to stats.optString("runningOfflineEvents", "0"),
+            "Pembayaran berhasil" to stats.optString("paidPayments", "0")
+        ).forEach { (label, value) ->
+            Row(Modifier.fillMaxWidth().background(ModulePanel, RoundedCornerShape(12.dp)).padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(label, color = ModuleMuted, fontSize = 11.sp)
+                Text(value, color = ModuleWhite, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActivityContent(data: JSONObject) {
+    val rows = data.optJSONArray("activity") ?: JSONArray()
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().weight(1f)) {
+        item { Text("Aktivitas terbaru", color = ModuleWhite, fontWeight = FontWeight.Bold) }
+        items(rows.length()) { index ->
+            val row = rows.optJSONObject(index) ?: JSONObject()
+            Column(Modifier.fillMaxWidth().background(ModulePanel, RoundedCornerShape(12.dp)).padding(12.dp)) {
+                Text(row.optString("action"), color = ModuleWhite, fontWeight = FontWeight.SemiBold)
+                Text("${row.optString("target_type")} • ${row.optString("created_at")}", color = ModuleMuted, fontSize = 10.sp)
+            }
+        }
+        if (rows.length() == 0) item { Text("Belum ada aktivitas tercatat.", color = ModuleMuted) }
+    }
+}
+
+@Composable
+private fun PlaceholderContent(title: String, detail: String) {
+    Column(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, color = ModuleWhite, fontWeight = FontWeight.Bold)
+        Text(detail, color = ModuleMuted, fontSize = 12.sp, lineHeight = 18.sp)
+    }
+}
