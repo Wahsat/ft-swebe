@@ -199,6 +199,7 @@ private fun loginFieldColors() = OutlinedTextFieldDefaults.colors(
 
 @Composable
 private fun Dashboard(session: StaffSession, open: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val scope = rememberCoroutineScope()
     var dashboardStats by remember { mutableStateOf<JSONObject?>(null) }
     var dashboardLoading by remember { mutableStateOf(true) }
     var dashboardError by remember { mutableStateOf<String?>(null) }
