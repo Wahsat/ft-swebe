@@ -230,7 +230,7 @@ private fun Dashboard(session: StaffSession, open: (Int) -> Unit, modifier: Modi
     LaunchedEffect(session.accessToken) {
         while (isActive) {
             delay(30_000)
-            loadDashboard()
+            if (!dashboardRealtimeConnected) loadDashboard()
         }
     }
     val modules = listOf(
