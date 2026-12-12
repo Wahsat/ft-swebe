@@ -120,7 +120,7 @@ private fun SwebeManagementApp() {
                         0 -> Dashboard(session!!, { detail = modules[it] }, Modifier.padding(padding))
                         1 -> SimpleModulePage("Tour & Turnamen", modules.subList(2, 4), { detail = it }, Modifier.padding(padding))
                         2 -> SimpleModulePage("Pusat Pembayaran", modules.subList(4, 6), { detail = it }, Modifier.padding(padding))
-                        3 -> ModuleDetail(modules[1], {}, Modifier.padding(padding))
+                        3 -> ModuleDetail(session!!, modules[1], { detail = null }, Modifier.padding(padding))
                         else -> AccountPage(session!!, onLogout = {
                             SessionStore.clear(context)
                             session = null
