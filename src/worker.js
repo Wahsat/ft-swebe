@@ -447,12 +447,12 @@ export default {
           const reg=(await rr.json())[0];if(!reg)return json({ok:false,error:"Pendaftaran tidak ditemukan atau bukan milik akun ini."},404);
           if(reg.status!=="pending")return json({ok:false,error:"Pendaftaran tidak lagi menunggu pembayaran."},409);
           if(!reg.payment_expires_at||Date.parse(reg.payment_expires_at)<=Date.now())return json({ok:false,error:"Waktu pembayaran telah berakhir. Invoice ini tidak dapat digunakan lagi."},410);
-          const tq=new URL("/rest/v1/payment_transactions",base);tq.searchParams.set("select","id,amount,status,provider,provider_reference");tq.searchParams.set("registration_id","eq."+registrationId);tq.searchParams.set("limit","1");
+          const tq=new URL("/rest/v1/payment_transactions",base);tq.searchParams.set("select","id,amount,status,provider,provider_reference,payment_method");tq.searchParams.set("registration_id","eq."+registrationId);tq.searchParams.set("limit","1");
           const tr=await fetch(tq,{headers:h});if(!tr.ok)return json({ok:false,error:"Gagal memeriksa transaksi."},502);
           const tx=(await tr.json())[0];if(!tx||tx.status!=="pending"||tx.provider!=="swebe_pay")return json({ok:false,error:"Transaksi tidak tersedia untuk pembayaran ulang."},409);
           const teamQ=new URL("/rest/v1/teams",base);teamQ.searchParams.set("select","team_name");teamQ.searchParams.set("id","eq."+reg.team_id);teamQ.searchParams.set("limit","1");
           const teamR=await fetch(teamQ,{headers:h});const team=teamR.ok?(await teamR.json())[0]:null;
-          const gateway=await fetch("https://pay.swebe.site/api/v1/payments",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+env.SWEBE_PAY_API_KEY},body:JSON.stringify({amount:Number(tx.amount),description:"SCRIM ONLINE - "+(team?.team_name||"Member")+" - "+reg.registration_code,idempotency_key:"ft-swebe-"+registrationId}),signal:AbortSignal.timeout(15000)});
+          const gateway=await fetch("https://pay.swebe.site/api/v1/payments",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+env.SWEBE_PAY_API_KEY},body:JSON.stringify({amount:Number(tx.amount),description:"SCRIM ONLINE - "+(team?.team_name||"Member")+" - "+reg.registration_code,idempotency_key:"ft-swebe-"+registrationId,payment_method:tx.payment_method||"qris_all_payment"}),signal:AbortSignal.timeout(15000)});
           const gd=await gateway.json();if(!gateway.ok||!gd.payment||!gd.qris_payload)return json({ok:false,error:gd.error||"Gateway belum dapat menyiapkan QRIS."},502);
           if(gd.payment.expires_at&&Date.parse(gd.payment.expires_at)<=Date.now())return json({ok:false,error:"Invoice dari gateway sudah kedaluwarsa. Hubungi Admin untuk pemeriksaan."},409);
           const patch=new URL("/rest/v1/payment_transactions",base);patch.searchParams.set("id","eq."+tx.id);patch.searchParams.set("status","eq.pending");
@@ -484,7 +484,7 @@ export default {
           if(!reg)return json({ok:false,error:"Pendaftaran tidak ditemukan untuk kode Guest ini."},404);
           if(reg.status!=="pending")return json({ok:false,error:"Pendaftaran tidak lagi menunggu pembayaran."},409);
           if(!reg.payment_expires_at||Date.parse(reg.payment_expires_at)<=Date.now())return json({ok:false,error:"Invoice telah kedaluwarsa."},410);
-          const tq=new URL("/rest/v1/payment_transactions",base);tq.searchParams.set("select","amount,status,provider,provider_reference");tq.searchParams.set("registration_id","eq."+registrationId);tq.searchParams.set("limit","1");
+          const tq=new URL("/rest/v1/payment_transactions",base);tq.searchParams.set("select","amount,status,provider,provider_reference,payment_method");tq.searchParams.set("registration_id","eq."+registrationId);tq.searchParams.set("limit","1");
           const tr=await fetch(tq,{headers:h});if(!tr.ok)return json({ok:false,error:"Gagal memeriksa transaksi."},502);const tx=(await tr.json())[0];
           if(!tx||tx.status!=="pending"||tx.provider!=="swebe_pay")return json({ok:false,error:"Transaksi ini tidak tersedia untuk pembayaran QRIS."},409);
           const teamQ=new URL("/rest/v1/teams",base);teamQ.searchParams.set("select","team_name");teamQ.searchParams.set("id","eq."+reg.team_id);teamQ.searchParams.set("limit","1");const teamR=await fetch(teamQ,{headers:h});const team=(teamR.ok?(await teamR.json())[0]:null);
