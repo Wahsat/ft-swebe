@@ -1,0 +1,23 @@
+{
+  "id": "/",
+  "name": "SWEBE PORTAL",
+  "short_name": "SWEBE",
+  "description": "Portal resmi turnamen Free Fire SWEBE.",
+  "lang": "id-ID",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait",
+  "background_color": "#090d16",
+  "theme_color": "#090d16",
+  "categories": ["games", "sports", "entertainment"],
+  "icons": [
+    {
+      "src": "/icons/swebe-portal.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
