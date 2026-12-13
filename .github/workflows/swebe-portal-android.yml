@@ -56,9 +56,34 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+      - name: Validate permanent signing secrets
+        env:
+          SWEBE_KEYSTORE_BASE64: ${{ secrets.SWEBE_KEYSTORE_BASE64 }}
+          SWEBE_STORE_PASSWORD: ${{ secrets.SWEBE_STORE_PASSWORD }}
+          SWEBE_KEY_ALIAS: ${{ secrets.SWEBE_KEY_ALIAS }}
+          SWEBE_KEY_PASSWORD: ${{ secrets.SWEBE_KEY_PASSWORD }}
+        run: |
+          test -n "$SWEBE_KEYSTORE_BASE64"
+          test -n "$SWEBE_STORE_PASSWORD"
+          test -n "$SWEBE_KEY_ALIAS"
+          test -n "$SWEBE_KEY_PASSWORD"
+      - name: Restore permanent signing key
+        env:
+          SWEBE_KEYSTORE_BASE64: ${{ secrets.SWEBE_KEYSTORE_BASE64 }}
+        run: |
+          echo "$SWEBE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/swebe-release.jks"
+          test -s "$RUNNER_TEMP/swebe-release.jks"
+      - name: Build signed release APK
+        working-directory: android-portal
+        env:
+          SWEBE_KEYSTORE_PATH: ${{ runner.temp }}/swebe-release.jks
+          SWEBE_STORE_PASSWORD: ${{ secrets.SWEBE_STORE_PASSWORD }}
+          SWEBE_KEY_ALIAS: ${{ secrets.SWEBE_KEY_ALIAS }}
+          SWEBE_KEY_PASSWORD: ${{ secrets.SWEBE_KEY_PASSWORD }}
+        run: gradle :app:assembleRelease --no-daemon
       - uses: actions/upload-artifact@v4
         with:
-          name: swebe-portal-release-unsigned
-          path: android-portal/app/build/outputs/apk/release/app-release-unsigned.apk
-          if-no-files-found: warn
-          retention-days: 14
+          name: swebe-portal-release
+          path: android-portal/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
