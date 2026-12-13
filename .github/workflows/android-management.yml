@@ -1,0 +1,121 @@
+name: Android app build
+# CI builds the latest management module sources; transient Maven failures are retried below.
+
+on:
+  pull_request:
+    paths:
+      - "android-management/**"
+      - ".github/workflows/android-management.yml"
+  push:
+    branches: [main]
+    paths:
+      - "android-management/**"
+      - ".github/workflows/android-management.yml"
+  workflow_dispatch:
+
+jobs:
+  build-debug:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install Android SDK packages
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)"
+          fi
+          test -x "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses
+          "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Build debug APK
+        working-directory: android-management
+        run: |
+          for attempt in 1 2 3; do
+            echo "Build attempt $attempt/3"
+            if gradle :app:assembleDebug --no-daemon; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Dependency/build request failed; retrying after 25 seconds."
+              sleep 25
+            fi
+          done
+          exit 1
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: swebe-management-debug
+          path: android-management/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+# Re-run CI after the Compose compile fix.
+
+# Re-run Android CI after adding the Dashboard coroutine scope.
+
+
+  build-release:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install Android SDK packages
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)"
+          fi
+          yes | "$SDKMANAGER" --licenses
+          "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Validate release signing secrets
+        env:
+          SWEBE_KEYSTORE_BASE64: ${{ secrets.SWEBE_KEYSTORE_BASE64 }}
+          SWEBE_STORE_PASSWORD: ${{ secrets.SWEBE_STORE_PASSWORD }}
+          SWEBE_KEY_ALIAS: ${{ secrets.SWEBE_KEY_ALIAS }}
+          SWEBE_KEY_PASSWORD: ${{ secrets.SWEBE_KEY_PASSWORD }}
+        run: |
+          test -n "$SWEBE_KEYSTORE_BASE64" || (echo "Missing SWEBE_KEYSTORE_BASE64 secret" && exit 1)
+          test -n "$SWEBE_STORE_PASSWORD" || (echo "Missing SWEBE_STORE_PASSWORD secret" && exit 1)
+          test -n "$SWEBE_KEY_ALIAS" || (echo "Missing SWEBE_KEY_ALIAS secret" && exit 1)
+          test -n "$SWEBE_KEY_PASSWORD" || (echo "Missing SWEBE_KEY_PASSWORD secret" && exit 1)
+      - name: Restore permanent SWEBE signing key
+        env:
+          SWEBE_KEYSTORE_BASE64: ${{ secrets.SWEBE_KEYSTORE_BASE64 }}
+        run: |
+          echo "$SWEBE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/swebe-release.jks"
+          test -s "$RUNNER_TEMP/swebe-release.jks"
+      - name: Build signed release APK
+        working-directory: android-management
+        env:
+          SWEBE_KEYSTORE_PATH: ${{ runner.temp }}/swebe-release.jks
+          SWEBE_STORE_PASSWORD: ${{ secrets.SWEBE_STORE_PASSWORD }}
+          SWEBE_KEY_ALIAS: ${{ secrets.SWEBE_KEY_ALIAS }}
+          SWEBE_KEY_PASSWORD: ${{ secrets.SWEBE_KEY_PASSWORD }}
+        run: gradle :app:assembleRelease --no-daemon
+      - name: Upload signed release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: swebe-management-release
+          path: android-management/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
