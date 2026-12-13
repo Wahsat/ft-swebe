@@ -510,6 +510,11 @@ private fun OfflineContent(session: StaffSession, data: JSONObject, onChanged: (
     var saving by remember { mutableStateOf(false) }
     var uploadBusy by remember { mutableStateOf(false) }
     var selectedEventStatus by remember { mutableStateOf("draft") }
+    var eventListTab by remember { mutableStateOf("running") }
+    var selectedEventId by remember { mutableStateOf("") }
+    var participantMode by remember { mutableStateOf("ALL") }
+    var participantStatus by remember { mutableStateOf("ALL") }
+    var participantSearch by remember { mutableStateOf("") }
 
     val posterPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri != null) scope.launch {
@@ -563,10 +568,36 @@ private fun OfflineContent(session: StaffSession, data: JSONObject, onChanged: (
         }
     }
 
+    val todayDate = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())
+    val allEvents = (0 until events.length()).mapNotNull { events.optJSONObject(it) }
+    val runningEvents = allEvents.filter { !it.optBoolean("is_archived") && it.optString("status") !in setOf("closed", "completed", "cancelled") && it.optString("event_date").take(10) >= todayDate }
+    val closedEvents = allEvents.filter { !it.optBoolean("is_archived") && (it.optString("status") in setOf("closed", "completed", "cancelled") || it.optString("event_date").take(10) < todayDate) }
+    val archivedEvents = allEvents.filter { it.optBoolean("is_archived") }
+    val visibleEvents = when (eventListTab) { "closed" -> closedEvents; "archived" -> archivedEvents; else -> runningEvents }
+    val allRows = registrationsData.optJSONArray("registrations") ?: JSONArray()
+    val filteredRows = (0 until allRows.length()).mapNotNull { allRows.optJSONObject(it) }.filter { row ->
+        val payment = row.optJSONObject("payment") ?: JSONObject()
+        val pStatus = payment.optString("status", row.optString("status")).lowercase()
+        val status = if (row.optDouble("paidAmount") > 0 && row.optDouble("remainingAmount") > 0) "dp" else if (pStatus == "paid" || row.optString("status") == "confirmed") "paid" else pStatus
+        (selectedEventId.isBlank() || row.optString("event_id") == selectedEventId) &&
+            (participantMode == "ALL" || row.optString("mode") == participantMode) &&
+            (participantStatus == "ALL" || status == participantStatus.lowercase()) &&
+            (row.optString("team_name") + " " + row.optString("captain_name") + " " + row.optString("registration_code")).contains(participantSearch, ignoreCase = true)
+    }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxSize()) {
         item {
             Text("Event Tour Offline", color = ModuleWhite, fontWeight = FontWeight.Bold, fontSize = 17.sp)
             Text("${events.length()} event tersimpan • Kelola poster, mode, kuota, pembayaran, dan grup WA.", color = ModuleMuted, fontSize = 11.sp)
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
+                FilterChip(selected = eventListTab == "running", onClick = { eventListTab = "running" }, label = { Text("Berjalan (${runningEvents.size})", fontSize = 10.sp) })
+                FilterChip(selected = eventListTab == "closed", onClick = { eventListTab = "closed" }, label = { Text("Ditutup (${closedEvents.size})", fontSize = 10.sp) })
+                FilterChip(selected = eventListTab == "archived", onClick = { eventListTab = "archived" }, label = { Text("Arsip (${archivedEvents.size})", fontSize = 10.sp) })
+            }
+        }
+        if (visibleEvents.isEmpty()) item {
+            Text("Belum ada turnamen pada kategori ini.", color = ModuleMuted, fontSize = 12.sp)
         }
         if (events.length() == 0) item {
             Column(Modifier.fillMaxWidth().background(ModulePanel, RoundedCornerShape(14.dp)).padding(16.dp)) {
@@ -574,8 +605,8 @@ private fun OfflineContent(session: StaffSession, data: JSONObject, onChanged: (
                 Text("Tarik ulang data. Jika tetap kosong, periksa API pengelolaan Tour Offline.", color = ModuleMuted, fontSize = 11.sp)
             }
         }
-        items(events.length()) { index ->
-            val event = events.optJSONObject(index) ?: JSONObject()
+        items(visibleEvents.size) { index ->
+            val event = visibleEvents[index]
             val id = event.optString("id")
             val status = event.optString("status", "draft")
             val modes = event.optJSONArray("modes") ?: JSONArray()
@@ -670,9 +701,29 @@ private fun OfflineContent(session: StaffSession, data: JSONObject, onChanged: (
                 ) { Text(if (saving) "Menyimpan…" else if (editingId == null) "Buat turnamen" else "Simpan perubahan") }
             }
         }
-        item { Text("Pendaftaran offline (${(registrationsData.optJSONArray("registrations") ?: JSONArray()).length()})", color = ModuleWhite, fontWeight = FontWeight.Bold, fontSize = 15.sp) }
-        items((registrationsData.optJSONArray("registrations") ?: JSONArray()).length()) { index ->
-            val row = (registrationsData.optJSONArray("registrations") ?: JSONArray()).optJSONObject(index) ?: JSONObject()
+        item {
+            Text("Data peserta dan pembayaran per event", color = ModuleWhite, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                FilterChip(selected = selectedEventId.isBlank(), onClick = { selectedEventId = "" }, label = { Text("Semua event", fontSize = 10.sp) })
+                visibleEvents.forEach { event ->
+                    FilterChip(selected = selectedEventId == event.optString("id"), onClick = { selectedEventId = event.optString("id") }, label = { Text(event.optString("title").take(15), fontSize = 10.sp) })
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf("ALL" to "Semua", "BR" to "BR", "CS" to "CS").forEach { (key, label) ->
+                    FilterChip(selected = participantMode == key, onClick = { participantMode = key }, label = { Text(label, fontSize = 10.sp) })
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf("ALL" to "Semua", "paid" to "Lunas", "dp" to "DP", "pending" to "Pending", "expired" to "Expired").forEach { (key, label) ->
+                    FilterChip(selected = participantStatus == key, onClick = { participantStatus = key }, label = { Text(label, fontSize = 9.sp) })
+                }
+            }
+            OutlinedTextField(participantSearch, { participantSearch = it }, Modifier.fillMaxWidth(), label = { Text("Cari tim, kapten, atau kode") }, singleLine = true)
+            Text("Pendaftaran offline (${filteredRows.size})", color = ModuleMuted, fontSize = 11.sp)
+        }
+        items(filteredRows.size) { index ->
+            val row = filteredRows[index]
             val payment = row.optJSONObject("payment") ?: JSONObject()
             Column(Modifier.fillMaxWidth().background(ModulePanel, RoundedCornerShape(12.dp)).padding(12.dp)) {
                 Text(row.optString("team_name").ifBlank { row.optString("registration_code") }, color = ModuleWhite, fontWeight = FontWeight.Bold)
