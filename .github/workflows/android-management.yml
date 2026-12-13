@@ -65,7 +65,7 @@ jobs:
 
 
   build-release:
-    if: ${{ github.event_name == 'workflow_dispatch' && secrets.SWEBE_KEYSTORE_BASE64 != '' && secrets.SWEBE_STORE_PASSWORD != '' && secrets.SWEBE_KEY_ALIAS != '' && secrets.SWEBE_KEY_PASSWORD != '' }}
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -87,6 +87,17 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+      - name: Validate release signing secrets
+        env:
+          SWEBE_KEYSTORE_BASE64: ${{ secrets.SWEBE_KEYSTORE_BASE64 }}
+          SWEBE_STORE_PASSWORD: ${{ secrets.SWEBE_STORE_PASSWORD }}
+          SWEBE_KEY_ALIAS: ${{ secrets.SWEBE_KEY_ALIAS }}
+          SWEBE_KEY_PASSWORD: ${{ secrets.SWEBE_KEY_PASSWORD }}
+        run: |
+          test -n "$SWEBE_KEYSTORE_BASE64" || (echo "Missing SWEBE_KEYSTORE_BASE64 secret" && exit 1)
+          test -n "$SWEBE_STORE_PASSWORD" || (echo "Missing SWEBE_STORE_PASSWORD secret" && exit 1)
+          test -n "$SWEBE_KEY_ALIAS" || (echo "Missing SWEBE_KEY_ALIAS secret" && exit 1)
+          test -n "$SWEBE_KEY_PASSWORD" || (echo "Missing SWEBE_KEY_PASSWORD secret" && exit 1)
       - name: Restore permanent SWEBE signing key
         env:
           SWEBE_KEYSTORE_BASE64: ${{ secrets.SWEBE_KEYSTORE_BASE64 }}
