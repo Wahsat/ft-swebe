@@ -515,6 +515,7 @@ private fun OfflineContent(session: StaffSession, data: JSONObject, onChanged: (
     var participantMode by remember { mutableStateOf("ALL") }
     var participantStatus by remember { mutableStateOf("ALL") }
     var participantSearch by remember { mutableStateOf("") }
+    var confirmingPaymentId by remember { mutableStateOf<String?>(null) }
 
     val posterPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri != null) scope.launch {
@@ -725,10 +726,97 @@ private fun OfflineContent(session: StaffSession, data: JSONObject, onChanged: (
         items(filteredRows.size) { index ->
             val row = filteredRows[index]
             val payment = row.optJSONObject("payment") ?: JSONObject()
-            Column(Modifier.fillMaxWidth().background(ModulePanel, RoundedCornerShape(12.dp)).padding(12.dp)) {
-                Text(row.optString("team_name").ifBlank { row.optString("registration_code") }, color = ModuleWhite, fontWeight = FontWeight.Bold)
-                Text("${row.optString("captain_name")} • ${row.optString("mode")} • ${row.optString("status")}", color = ModuleMuted, fontSize = 10.sp)
-                Text("Pembayaran: ${payment.optString("status", "belum ada")} • Sisa: Rp ${row.optString("remainingAmount")}", color = ModuleBlue, fontSize = 10.sp)
+            val installments = row.optJSONArray("installments") ?: JSONArray()
+            val pendingInstallments = (0 until installments.length()).mapNotNull { installments.optJSONObject(it) }
+                .filter { it.optString("status").lowercase() == "pending" }
+            val orderId = row.optString("order_id")
+            val paymentStatus = payment.optString("status", row.optString("status", "belum ada")).lowercase()
+            val canConfirmWholeOrder = session.role == "owner" && pendingInstallments.isEmpty() &&
+                paymentStatus in setOf("pending", "expired") && orderId.isNotBlank()
+            Column(
+                Modifier.fillMaxWidth().background(ModulePanel, RoundedCornerShape(16.dp)).padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(row.optString("team_name").ifBlank { row.optString("registration_code") }, color = ModuleWhite, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                    Text(row.optString("mode"), color = ModuleBlue, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+                Text("Kapten: ${row.optString("captain_name").ifBlank { "—" }}", color = ModuleMuted, fontSize = 11.sp)
+                Text("Kode: ${row.optString("registration_code").ifBlank { "—" }} • Status slot: ${row.optString("status")}", color = ModuleMuted, fontSize = 10.sp)
+                Text(
+                    "Pembayaran: ${row.optString("paymentLabel").ifBlank { paymentStatus.uppercase() }}",
+                    color = if (row.optDouble("remainingAmount") <= 0) ModuleGreen else ModuleBlue,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Sudah dibayar: Rp ${row.optString("paidAmount", "0")}", color = ModuleMuted, fontSize = 10.sp)
+                    Text("Sisa: Rp ${row.optString("remainingAmount", "0")}", color = ModuleRed, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                }
+                if (session.role == "owner" && pendingInstallments.isNotEmpty()) {
+                    pendingInstallments.forEach { installment ->
+                        val installmentId = installment.optString("id")
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            Column(Modifier.weight(1f)) {
+                                Text("${installment.optString("installment_type").uppercase()} • Rp ${installment.optString("amount")}", color = ModuleMuted, fontSize = 10.sp)
+                                Text("Menunggu konfirmasi", color = ModuleBlue, fontSize = 9.sp)
+                            }
+                            Button(
+                                enabled = confirmingPaymentId == null,
+                                onClick = {
+                                    confirmingPaymentId = installmentId
+                                    scope.launch {
+                                        val result = runCatching {
+                                            withContext(Dispatchers.IO) {
+                                                ManagementApi.post(
+                                                    session.accessToken,
+                                                    "/api/owner/offline/payments/manual-confirm",
+                                                    JSONObject().put("installmentId", installmentId)
+                                                )
+                                            }
+                                        }
+                                        confirmingPaymentId = null
+                                        onChanged(result.fold(
+                                            { "Pembayaran ${installment.optString("installment_type").uppercase()} berhasil dikonfirmasi." },
+                                            { it.message ?: "Konfirmasi manual gagal." }
+                                        ))
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = ModulePurple),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp)
+                            ) {
+                                Text(if (confirmingPaymentId == installmentId) "Memproses…" else "Konfirmasi", fontSize = 10.sp)
+                            }
+                        }
+                    }
+                } else if (canConfirmWholeOrder) {
+                    Button(
+                        enabled = confirmingPaymentId == null,
+                        onClick = {
+                            confirmingPaymentId = orderId
+                            scope.launch {
+                                val result = runCatching {
+                                    withContext(Dispatchers.IO) {
+                                        ManagementApi.post(
+                                            session.accessToken,
+                                            "/api/owner/offline/payments/manual-confirm",
+                                            JSONObject().put("orderId", orderId)
+                                        )
+                                    }
+                                }
+                                confirmingPaymentId = null
+                                onChanged(result.fold(
+                                    { "Pembayaran berhasil dikonfirmasi manual." },
+                                    { it.message ?: "Konfirmasi manual gagal." }
+                                ))
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = ModulePurple),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (confirmingPaymentId == orderId) "Memproses konfirmasi…" else "Konfirmasi pembayaran manual")
+                    }
+                }
             }
         }
         item { Text("Pembayaran offline (${(paymentsData.optJSONArray("payments") ?: JSONArray()).length()})", color = ModuleWhite, fontWeight = FontWeight.Bold, fontSize = 15.sp) }
