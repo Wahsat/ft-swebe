@@ -56,7 +56,7 @@ private fun SwebeManagementApp() {
     var session by remember { mutableStateOf<StaffSession?>(null) }
     var checking by remember { mutableStateOf(true) }
     var tab by remember { mutableIntStateOf(0) }
-    var darkTheme by remember { mutableStateOf(context.getSharedPreferences("swebe_ui", MODE_PRIVATE).getBoolean("dark_theme", true)) }
+    var darkTheme by remember { mutableStateOf(context.getSharedPreferences("swebe_ui", android.content.Context.MODE_PRIVATE).getBoolean("dark_theme", true)) }
     LaunchedEffect(darkTheme) {
         SwebeThemeState.dark = darkTheme
         context.getSharedPreferences("swebe_ui", MODE_PRIVATE).edit().putBoolean("dark_theme", darkTheme).apply()
@@ -87,15 +87,16 @@ private fun SwebeManagementApp() {
     )
 
     MaterialTheme(
-        colorScheme = lightColorScheme(
-            primary = Purple,
-            secondary = Blue,
-            background = Navy,
-            surface = Panel,
-            onPrimary = Color.White,
-            onSecondary = Color.White,
-            onBackground = White,
-            onSurface = White
+        colorScheme = if (darkTheme) darkColorScheme(
+            primary = Purple, secondary = Blue, background = Navy, surface = Panel,
+            onPrimary = Color.White, onSecondary = Color.White,
+            onBackground = White, onSurface = White,
+            surfaceVariant = SwebePalette.surfaceAlt, outline = SwebePalette.border
+        ) else lightColorScheme(
+            primary = Purple, secondary = Blue, background = Navy, surface = Panel,
+            onPrimary = Color.White, onSecondary = Color.White,
+            onBackground = White, onSurface = White,
+            surfaceVariant = SwebePalette.surfaceAlt, outline = SwebePalette.border
         )
     ) {
         Surface(Modifier.fillMaxSize(), color = Navy) {
