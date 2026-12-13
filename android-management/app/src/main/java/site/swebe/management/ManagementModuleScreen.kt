@@ -30,14 +30,14 @@ import org.json.JSONObject
 import java.text.NumberFormat
 import java.util.Locale
 
-private val ModuleNavy = Color(0xFFF4F7FC)
-private val ModulePanel = Color(0xFFFFFFFF)
-private val ModulePurple = Color(0xFF6D3FE8)
-private val ModuleBlue = Color(0xFF2563EB)
-private val ModuleWhite = Color(0xFF172033)
-private val ModuleMuted = Color(0xFF64748B)
-private val ModuleGreen = Color(0xFF059669)
-private val ModuleRed = Color(0xFFDC2626)
+private val ModuleNavy get() = SwebePalette.background
+private val ModulePanel get() = SwebePalette.surface
+private val ModulePurple get() = SwebePalette.purple
+private val ModuleBlue get() = SwebePalette.blue
+private val ModuleWhite get() = SwebePalette.text
+private val ModuleMuted get() = SwebePalette.muted
+private val ModuleGreen get() = SwebePalette.green
+private val ModuleRed get() = SwebePalette.red
 
 @Composable
 fun ManagementModuleScreen(
@@ -198,7 +198,7 @@ private fun WebsiteSettingsContent(session: StaffSession, data: JSONObject, onSa
             textStyle = androidx.compose.ui.text.TextStyle(color = ModuleWhite, fontSize = 13.sp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedTextColor = ModuleWhite, unfocusedTextColor = ModuleWhite,
-                focusedBorderColor = ModulePurple, unfocusedBorderColor = Color(0xFFCBD5E1),
+                focusedBorderColor = ModulePurple, unfocusedBorderColor = SwebePalette.border,
                 focusedLabelColor = ModulePurple, unfocusedLabelColor = ModuleMuted,
                 cursorColor = ModulePurple
             )
