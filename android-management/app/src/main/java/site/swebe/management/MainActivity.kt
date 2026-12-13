@@ -32,13 +32,13 @@ import org.json.JSONObject
 import java.text.NumberFormat
 import java.util.Locale
 
-private val Navy = Color(0xFFF4F7FC)
-private val Panel = Color(0xFFFFFFFF)
-private val Purple = Color(0xFF6D3FE8)
-private val Blue = Color(0xFF2563EB)
-private val Muted = Color(0xFF64748B)
-private val White = Color(0xFF172033)
-private val Green = Color(0xFF059669)
+private val Navy get() = SwebePalette.background
+private val Panel get() = SwebePalette.surface
+private val Purple get() = SwebePalette.purple
+private val Blue get() = SwebePalette.blue
+private val Muted get() = SwebePalette.muted
+private val White get() = SwebePalette.text
+private val Green get() = SwebePalette.green
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -56,6 +56,11 @@ private fun SwebeManagementApp() {
     var session by remember { mutableStateOf<StaffSession?>(null) }
     var checking by remember { mutableStateOf(true) }
     var tab by remember { mutableIntStateOf(0) }
+    var darkTheme by remember { mutableStateOf(context.getSharedPreferences("swebe_ui", MODE_PRIVATE).getBoolean("dark_theme", true)) }
+    LaunchedEffect(darkTheme) {
+        SwebeThemeState.dark = darkTheme
+        context.getSharedPreferences("swebe_ui", MODE_PRIVATE).edit().putBoolean("dark_theme", darkTheme).apply()
+    }
     var detail by remember { mutableStateOf<Module?>(null) }
 
     LaunchedEffect(Unit) {
@@ -130,11 +135,11 @@ private fun SwebeManagementApp() {
                     if (detail != null) {
                         ModuleDetail(session!!, detail!!, { detail = null }, Modifier.padding(padding))
                     } else when (tab) {
-                        0 -> Dashboard(session!!, { detail = modules[it] }, Modifier.padding(padding))
+                        0 -> Dashboard(session!!, { detail = modules[it] }, { darkTheme = !darkTheme }, darkTheme, Modifier.padding(padding))
                         1 -> SimpleModulePage("Tour & Turnamen", modules.subList(2, 4), { detail = it }, Modifier.padding(padding))
                         2 -> SimpleModulePage("Pusat Pembayaran", modules.subList(4, 6), { detail = it }, Modifier.padding(padding))
                         3 -> ModuleDetail(session!!, modules[1], { detail = null }, Modifier.padding(padding))
-                        else -> AccountPage(session!!, onLogout = {
+                        else -> AccountPage(session!!, darkTheme, onToggleTheme = { darkTheme = !darkTheme }, onLogout = {
                             SessionStore.clear(context)
                             session = null
                             tab = 0
@@ -209,7 +214,7 @@ private fun loginFieldColors() = OutlinedTextFieldDefaults.colors(
 )
 
 @Composable
-private fun Dashboard(session: StaffSession, open: (Int) -> Unit, modifier: Modifier = Modifier) {
+private fun Dashboard(session: StaffSession, open: (Int) -> Unit, toggleTheme: () -> Unit, darkTheme: Boolean, modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     var dashboardStats by remember { mutableStateOf<JSONObject?>(null) }
     var dashboardLoading by remember { mutableStateOf(true) }
@@ -269,8 +274,18 @@ private fun Dashboard(session: StaffSession, open: (Int) -> Unit, modifier: Modi
                     Text("M A N A G E M E N T", color = Blue, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     Text(if (dashboardRealtimeConnected) "● Realtime aktif" else "● Sinkronisasi cadangan 30 detik", color = if (dashboardRealtimeConnected) Green else Muted, fontSize = 9.sp)
                 }
-                Box(Modifier.size(42.dp).background(Panel, CircleShape), contentAlignment = Alignment.Center) {
-                    Text("●", color = Green, fontSize = 15.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Surface(
+                        onClick = toggleTheme,
+                        shape = RoundedCornerShape(14.dp),
+                        color = Panel,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, SwebePalette.border)
+                    ) {
+                        Text(if (darkTheme) "☀" else "☾", color = SwebePalette.gold, fontSize = 18.sp, modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp))
+                    }
+                    Box(Modifier.size(42.dp).background(Panel, CircleShape), contentAlignment = Alignment.Center) {
+                        Text("●", color = Green, fontSize = 15.sp)
+                    }
                 }
             }
         }
@@ -361,12 +376,20 @@ private fun formatRupiah(value: Long): String =
     NumberFormat.getCurrencyInstance(Locale("id", "ID")).format(value).replace(",00", "")
 
 @Composable
-private fun AccountPage(session: StaffSession, onLogout: () -> Unit, modifier: Modifier = Modifier) {
+private fun AccountPage(session: StaffSession, darkTheme: Boolean, onToggleTheme: () -> Unit, onLogout: () -> Unit, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxSize().padding(20.dp)) {
         Text("Akun Pengelola", color = White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(18.dp))
         Text(session.displayName ?: "Pengelola SWEBE", color = White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         Text("Peran: ${session.role.uppercase()}", color = Muted, fontSize = 12.sp)
+        Spacer(Modifier.height(18.dp))
+        Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).clickable(onClick = onToggleTheme).padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Column {
+                Text("Tampilan aplikasi", color = White, fontWeight = FontWeight.SemiBold)
+                Text(if (darkTheme) "Mode gelap aktif" else "Mode terang aktif", color = Muted, fontSize = 11.sp)
+            }
+            Text(if (darkTheme) "☀ Terang" else "☾ Gelap", color = Purple, fontWeight = FontWeight.Bold)
+        }
         Spacer(Modifier.height(24.dp))
         OutlinedButton(onClick = onLogout, modifier = Modifier.fillMaxWidth()) {
             Text("Keluar dari aplikasi", color = White)
