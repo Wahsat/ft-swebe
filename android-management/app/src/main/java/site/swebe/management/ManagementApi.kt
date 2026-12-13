@@ -72,6 +72,22 @@ object ManagementApi {
     fun patch(token: String, path: String, payload: JSONObject): JSONObject =
         request(token, path, "PATCH", payload)
 
+    fun uploadBytes(token: String, path: String, bytes: ByteArray, contentType: String): JSONObject {
+        require(path.startsWith("/api/owner/")) { "Endpoint pengelola tidak valid." }
+        val request = Request.Builder().url(WORKER_URL + path)
+            .header("Authorization", "Bearer $token")
+            .header("Content-Type", contentType)
+            .post(bytes.toRequestBody(contentType.toMediaType()))
+            .build()
+        val response = client.newCall(request).execute()
+        val responseText = response.body?.string().orEmpty()
+        val data = runCatching { JSONObject(responseText) }.getOrElse { JSONObject() }
+        if (!response.isSuccessful || data.optBoolean("ok", true) == false) {
+            throw IllegalStateException(data.optString("error").ifBlank { "Upload gagal (HTTP ${response.code})." })
+        }
+        return data
+    }
+
     private fun request(token: String, path: String, method: String, payload: JSONObject?): JSONObject {
         require(path.startsWith("/api/owner/")) { "Endpoint pengelola tidak valid." }
         val builder = Request.Builder().url(WORKER_URL + path)
