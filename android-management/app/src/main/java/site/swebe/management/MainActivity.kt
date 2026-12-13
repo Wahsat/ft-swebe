@@ -59,7 +59,7 @@ private fun SwebeManagementApp() {
     var darkTheme by remember { mutableStateOf(context.getSharedPreferences("swebe_ui", android.content.Context.MODE_PRIVATE).getBoolean("dark_theme", true)) }
     LaunchedEffect(darkTheme) {
         SwebeThemeState.dark = darkTheme
-        context.getSharedPreferences("swebe_ui", MODE_PRIVATE).edit().putBoolean("dark_theme", darkTheme).apply()
+        context.getSharedPreferences("swebe_ui", android.content.Context.MODE_PRIVATE).edit().putBoolean("dark_theme", darkTheme).apply()
     }
     var detail by remember { mutableStateOf<Module?>(null) }
 
