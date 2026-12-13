@@ -264,6 +264,31 @@ private fun WebsiteSettingsContent(session: StaffSession, data: JSONObject, onSa
             }
         }
         item {
+            Column(Modifier.fillMaxWidth().background(ModulePanel, RoundedCornerShape(16.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                section("Reset konfigurasi", "Mengembalikan pengaturan portal ke nilai awal. Tidak menghapus event, member, transaksi, atau akun.")
+                OutlinedButton(
+                    enabled = !saving,
+                    onClick = {
+                        saving = true
+                        val defaults = JSONObject()
+                            .put("brandName", "SWEBE PORTAL")
+                            .put("announcementEnabled", false).put("announcementTitle", "").put("announcementText", "")
+                            .put("showOffline", true).put("showScrim", true).put("showCommunity", true).put("showShop", false).put("showAbout", true)
+                            .put("communityBoyolaliUrl", "").put("scrimGroupUrl", "").put("channelUrl", "").put("adminChatUrl", "")
+                            .put("seoTitle", "SWEBE PORTAL | Free Fire Community").put("seoDescription", "Portal informasi turnamen dan komunitas Free Fire.")
+                            .put("footerText", "© SWEBE PORTAL - Powered by KFF Boyolali.")
+                            .put("maintenanceEnabled", false).put("maintenanceMessage", "Website sedang dalam pemeliharaan. Silakan kembali beberapa saat lagi.")
+                        scope.launch {
+                            val result = runCatching { withContext(Dispatchers.IO) { ManagementApi.put(session.accessToken, "/api/owner/website-settings/config", defaults) } }
+                            saving = false
+                            if (result.isSuccess) onSaved("Konfigurasi portal dikembalikan ke nilai awal. Muat ulang untuk melihat hasilnya.")
+                            else onSaved(result.exceptionOrNull()?.message ?: "Reset konfigurasi gagal.")
+                        }
+                    }, modifier = Modifier.fillMaxWidth()
+                ) { Text("Pulihkan pengaturan default", color = ModuleRed) }
+            }
+        }
+        item {
             Button(
                 enabled = !saving && brandName.isNotBlank(),
                 onClick = {
