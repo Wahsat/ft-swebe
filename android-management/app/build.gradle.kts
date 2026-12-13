@@ -17,6 +17,32 @@ android {
         versionName = "1.0.$versionCode"
     }
 
+    signingConfigs {
+        create("release") {
+            val storeFilePath = System.getenv("SWEBE_KEYSTORE_PATH")
+            val storePasswordValue = System.getenv("SWEBE_STORE_PASSWORD")
+            val keyAliasValue = System.getenv("SWEBE_KEY_ALIAS")
+            val keyPasswordValue = System.getenv("SWEBE_KEY_PASSWORD")
+            if (!storeFilePath.isNullOrBlank() &&
+                !storePasswordValue.isNullOrBlank() &&
+                !keyAliasValue.isNullOrBlank() &&
+                !keyPasswordValue.isNullOrBlank()
+            ) {
+                storeFile = file(storeFilePath)
+                storePassword = storePasswordValue
+                keyAlias = keyAliasValue
+                keyPassword = keyPasswordValue
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = false
+        }
+    }
+
     buildFeatures { compose = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
