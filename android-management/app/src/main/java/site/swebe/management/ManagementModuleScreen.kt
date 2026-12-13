@@ -1,5 +1,9 @@
 package site.swebe.management
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -446,6 +450,7 @@ private fun SessionContent(session: StaffSession, data: JSONObject, onChanged: (
 
 @Composable
 private fun OfflineContent(session: StaffSession, data: JSONObject, onChanged: (String) -> Unit) {
+    val context = LocalContext.current
     val events = remember(data) { data.optJSONArray("events") ?: JSONArray() }
     var registrationsData by remember { mutableStateOf(JSONObject()) }
     var paymentsData by remember { mutableStateOf(JSONObject()) }
@@ -459,34 +464,89 @@ private fun OfflineContent(session: StaffSession, data: JSONObject, onChanged: (
         result.second.onSuccess { paymentsData = it }
     }
 
+    var editingId by remember { mutableStateOf<String?>(null) }
     var title by remember { mutableStateOf("") }
+    var description by remember { mutableStateOf("") }
     var date by remember { mutableStateOf("") }
     var location by remember { mutableStateOf("") }
     var fee by remember { mutableStateOf("30000") }
+    var posterUrl by remember { mutableStateOf("") }
+    var posterName by remember { mutableStateOf("") }
+    var brEnabled by remember { mutableStateOf(true) }
     var brSlots by remember { mutableStateOf("12") }
+    var brGroup by remember { mutableStateOf("") }
     var includeCs by remember { mutableStateOf(false) }
     var csSlots by remember { mutableStateOf("12") }
+    var csGroup by remember { mutableStateOf("") }
     var csMulti by remember { mutableStateOf(false) }
     var csMaxPerTeam by remember { mutableStateOf("2") }
     var allowDp by remember { mutableStateOf(false) }
     var showSlotCounts by remember { mutableStateOf(true) }
-    var creating by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    var uploadBusy by remember { mutableStateOf(false) }
+    var selectedEventStatus by remember { mutableStateOf("draft") }
+
+    val posterPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri != null) scope.launch {
+            uploadBusy = true
+            val result = runCatching {
+                val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
+                require(mime in setOf("image/jpeg", "image/png", "image/webp")) { "Pilih poster JPG, PNG, atau WEBP." }
+                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: throw IllegalStateException("File poster tidak dapat dibaca.")
+                require(bytes.size in 1..(5 * 1024 * 1024)) { "Ukuran poster maksimal 5 MB." }
+                withContext(Dispatchers.IO) { ManagementApi.uploadBytes(session.accessToken, "/api/owner/offline/poster", bytes, mime) }
+            }
+            uploadBusy = false
+            result.onSuccess {
+                posterUrl = it.optString("url")
+                posterName = "Poster berhasil diunggah"
+            }.onFailure { onChanged(it.message ?: "Upload poster gagal.") }
+        }
+    }
+
+    fun clearForm() {
+        editingId = null; title = ""; description = ""; date = ""; location = ""; fee = "30000"
+        posterUrl = ""; posterName = ""; brEnabled = true; brSlots = "12"; brGroup = ""
+        includeCs = false; csSlots = "12"; csGroup = ""; csMulti = false; csMaxPerTeam = "2"
+        allowDp = false; showSlotCounts = true; selectedEventStatus = "draft"
+    }
+    fun loadEvent(event: JSONObject) {
+        editingId = event.optString("id")
+        title = event.optString("title", event.optString("event_name"))
+        description = event.optString("description")
+        date = event.optString("event_date").take(10)
+        location = event.optString("location")
+        fee = event.optString("registration_fee", "30000")
+        posterUrl = event.optString("poster_url")
+        posterName = if (posterUrl.isBlank()) "" else "Poster sudah terpasang"
+        allowDp = event.optBoolean("allow_dp")
+        showSlotCounts = event.optBoolean("show_slot_counts", true)
+        selectedEventStatus = event.optString("status", "draft")
+        val modes = event.optJSONArray("modes") ?: JSONArray()
+        brEnabled = false; includeCs = false
+        for (i in 0 until modes.length()) {
+            val mode = modes.optJSONObject(i) ?: continue
+            if (mode.optString("mode") == "BR") {
+                brEnabled = true; brSlots = mode.optString("max_slots", "12"); brGroup = mode.optString("whatsapp_group_url")
+            }
+            if (mode.optString("mode") == "CS") {
+                includeCs = true; csSlots = mode.optString("max_slots", "12")
+                csGroup = mode.optString("whatsapp_group_url"); csMulti = mode.optBoolean("allow_multi_slot")
+                csMaxPerTeam = mode.optString("max_slots_per_team", "2")
+            }
+        }
+    }
 
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxSize()) {
         item {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Event Tour Offline", color = ModuleWhite, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                    Text("${events.length()} event tersimpan", color = ModuleMuted, fontSize = 11.sp)
-                }
-            }
+            Text("Event Tour Offline", color = ModuleWhite, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            Text("${events.length()} event tersimpan • Kelola poster, mode, kuota, pembayaran, dan grup WA.", color = ModuleMuted, fontSize = 11.sp)
         }
-        if (events.length() == 0) {
-            item {
-                Column(Modifier.fillMaxWidth().background(ModulePanel, RoundedCornerShape(14.dp)).padding(16.dp)) {
-                    Text("Belum ada event yang ditemukan", color = ModuleWhite, fontWeight = FontWeight.SemiBold)
-                    Text("Jika event sudah dibuat di website tetapi belum muncul di sini, tarik ulang data. Jika tetap kosong, periksa respons API /api/owner/offline/events dan pastikan event tidak terarsip.", color = ModuleMuted, fontSize = 11.sp)
-                }
+        if (events.length() == 0) item {
+            Column(Modifier.fillMaxWidth().background(ModulePanel, RoundedCornerShape(14.dp)).padding(16.dp)) {
+                Text("Belum ada event yang ditemukan", color = ModuleWhite, fontWeight = FontWeight.SemiBold)
+                Text("Tarik ulang data. Jika tetap kosong, periksa API pengelolaan Tour Offline.", color = ModuleMuted, fontSize = 11.sp)
             }
         }
         items(events.length()) { index ->
@@ -495,103 +555,97 @@ private fun OfflineContent(session: StaffSession, data: JSONObject, onChanged: (
             val status = event.optString("status", "draft")
             val modes = event.optJSONArray("modes") ?: JSONArray()
             val modeSummary = (0 until modes.length()).mapNotNull { modes.optJSONObject(it) }.joinToString(" • ") {
-                val mode = it.optString("mode")
-                val quota = it.optInt("max_slots")
-                val registered = it.optInt("registered_slots")
-                "$mode: $registered/$quota slot"
+                "${it.optString("mode")}: ${it.optInt("registered_slots")}/${it.optInt("max_slots")} slot"
             }.ifBlank { "Mode belum dikonfigurasi" }
             Column(Modifier.fillMaxWidth().background(ModulePanel, RoundedCornerShape(16.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(event.optString("title", event.optString("event_name", "Event tanpa nama")), color = ModuleWhite, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                    Surface(color = when(status) { "open" -> Color(0xFFE7F8EF); "closed", "completed" -> Color(0xFFF1F5F9); else -> Color(0xFFFFF5E5) }, shape = RoundedCornerShape(30.dp)) {
-                        Text(status.uppercase(), color = when(status) { "open" -> ModuleGreen; "closed", "completed" -> ModuleMuted; else -> Color(0xFFB7791F) }, fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp))
-                    }
-                }
-                Text("Tanggal: ${event.optString("event_date", "Belum ditentukan")}", color = ModuleMuted, fontSize = 11.sp)
-                Text("Lokasi: ${event.optString("location").ifBlank { "Belum diatur" }}", color = ModuleMuted, fontSize = 11.sp)
-                Text(modeSummary, color = ModuleBlue, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Text("Pendaftar: ${event.optInt("registration_count")}", color = ModuleMuted, fontSize = 10.sp)
-                    Text("Pendapatan: Rp ${NumberFormat.getNumberInstance(Locale("id", "ID")).format(event.optLong("paid_revenue"))}", color = ModuleGreen, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                }
+                Text(event.optString("title", event.optString("event_name", "Event tanpa nama")), color = ModuleWhite, fontWeight = FontWeight.Bold)
+                Text(status.uppercase(), color = if (status == "open") ModuleGreen else ModuleMuted, fontSize = 10.sp)
+                Text("Tanggal: ${event.optString("event_date")} • Lokasi: ${event.optString("location")}", color = ModuleMuted, fontSize = 11.sp)
+                Text(modeSummary, color = ModuleBlue, fontSize = 11.sp)
+                Text("Pendaftar: ${event.optInt("registration_count")} • Pendapatan: Rp ${NumberFormat.getNumberInstance(Locale("id", "ID")).format(event.optLong("paid_revenue"))}", color = ModuleGreen, fontSize = 10.sp)
+                if (event.optString("poster_url").isNotBlank()) Text("Poster sudah terpasang", color = ModuleMuted, fontSize = 10.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = { loadEvent(event) }) { Text("Edit", color = ModuleBlue) }
                     if (status != "open") TextButton(onClick = {
-                        scope.launch {
-                            val result = runCatching { withContext(Dispatchers.IO) { ManagementApi.patch(session.accessToken, "/api/owner/offline/events", JSONObject().put("id", id).put("status", "open")) } }
-                            onChanged(result.fold({ "Event berhasil dibuka." }, { it.message ?: "Gagal membuka event." }))
-                        }
-                    }) { Text("Buka event", color = ModuleGreen, fontSize = 11.sp) }
+                        scope.launch { val r = runCatching { withContext(Dispatchers.IO) { ManagementApi.patch(session.accessToken, "/api/owner/offline/events", JSONObject().put("id", id).put("status", "open")) } }; onChanged(r.fold({ "Event dibuka." }, { it.message ?: "Gagal membuka event." })) }
+                    }) { Text("Buka", color = ModuleGreen) }
                     if (status != "closed") TextButton(onClick = {
-                        scope.launch {
-                            val result = runCatching { withContext(Dispatchers.IO) { ManagementApi.patch(session.accessToken, "/api/owner/offline/events", JSONObject().put("id", id).put("status", "closed")) } }
-                            onChanged(result.fold({ "Event berhasil ditutup." }, { it.message ?: "Gagal menutup event." }))
-                        }
-                    }) { Text("Tutup", color = ModuleRed, fontSize = 11.sp) }
-                    if (status != "draft") TextButton(onClick = {
-                        scope.launch {
-                            val result = runCatching { withContext(Dispatchers.IO) { ManagementApi.patch(session.accessToken, "/api/owner/offline/events", JSONObject().put("id", id).put("status", "draft")) } }
-                            onChanged(result.fold({ "Event dikembalikan ke draft." }, { it.message ?: "Gagal mengubah event." }))
-                        }
-                    }) { Text("Jadikan draft", color = ModuleBlue, fontSize = 11.sp) }
+                        scope.launch { val r = runCatching { withContext(Dispatchers.IO) { ManagementApi.patch(session.accessToken, "/api/owner/offline/events", JSONObject().put("id", id).put("status", "closed")) } }; onChanged(r.fold({ "Event ditutup." }, { it.message ?: "Gagal menutup event." })) }
+                    }) { Text("Tutup", color = ModuleRed) }
+                    TextButton(onClick = {
+                        scope.launch { val r = runCatching { withContext(Dispatchers.IO) { ManagementApi.patch(session.accessToken, "/api/owner/offline/events", JSONObject().put("id", id).put("archived", true)) } }; onChanged(r.fold({ "Event diarsipkan." }, { it.message ?: "Gagal mengarsipkan." })) }
+                    }) { Text("Arsip", color = ModuleMuted) }
                 }
             }
         }
-
         item {
             Column(Modifier.fillMaxWidth().background(ModulePanel, RoundedCornerShape(16.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                Text("Buat turnamen offline", color = ModuleWhite, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                Text("Buat event baru. Event yang sudah ada tetap ditampilkan di bagian atas.", color = ModuleMuted, fontSize = 11.sp)
-                OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Nama turnamen") }, singleLine = true)
-                OutlinedTextField(date, { date = it }, Modifier.fillMaxWidth(), label = { Text("Tanggal (YYYY-MM-DD)") }, singleLine = true)
-                OutlinedTextField(location, { location = it }, Modifier.fillMaxWidth(), label = { Text("Lokasi") }, singleLine = true)
-                OutlinedTextField(fee, { fee = it.filter(Char::isDigit) }, Modifier.fillMaxWidth(), label = { Text("Biaya per pendaftaran (Rp)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
-                OutlinedTextField(brSlots, { brSlots = it.filter(Char::isDigit) }, Modifier.fillMaxWidth(), label = { Text("Kuota slot BR") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+                Text(if (editingId == null) "Buat turnamen offline" else "Edit turnamen offline", color = ModuleWhite, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                if (editingId != null) TextButton(onClick = { clearForm() }) { Text("Batal edit") }
+                OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Nama turnamen *") }, singleLine = true)
+                OutlinedTextField(description, { description = it }, Modifier.fillMaxWidth(), label = { Text("Deskripsi turnamen") }, minLines = 2)
+                OutlinedTextField(date, { date = it }, Modifier.fillMaxWidth(), label = { Text("Tanggal (YYYY-MM-DD) *") }, singleLine = true)
+                OutlinedTextField(location, { location = it }, Modifier.fillMaxWidth(), label = { Text("Lokasi / venue") }, singleLine = true)
+                OutlinedTextField(fee, { fee = it.filter(Char::isDigit) }, Modifier.fillMaxWidth(), label = { Text("Biaya pendaftaran (Rp) *") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+                OutlinedButton(onClick = { posterPicker.launch("image/*") }, enabled = !uploadBusy, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (uploadBusy) "Mengunggah poster…" else if (posterUrl.isNotBlank()) posterName.ifBlank { "Ganti poster turnamen" } else "Upload poster (JPG/PNG/WEBP, maks. 5 MB)")
+                }
+                if (posterUrl.isNotBlank()) Text("Poster terhubung ke event.", color = ModuleGreen, fontSize = 10.sp)
+                Text("Mode turnamen", color = ModuleWhite, fontWeight = FontWeight.SemiBold)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Aktifkan mode CS", color = ModuleWhite, modifier = Modifier.weight(1f))
+                    Text("Battle Royale (BR)", color = ModuleWhite, modifier = Modifier.weight(1f))
+                    Switch(checked = brEnabled, onCheckedChange = { brEnabled = it })
+                }
+                if (brEnabled) {
+                    OutlinedTextField(brSlots, { brSlots = it.filter(Char::isDigit) }, Modifier.fillMaxWidth(), label = { Text("Kuota slot BR") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+                    OutlinedTextField(brGroup, { brGroup = it }, Modifier.fillMaxWidth(), label = { Text("Link grup WhatsApp BR") }, singleLine = true)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Clash Squad (CS)", color = ModuleWhite, modifier = Modifier.weight(1f))
                     Switch(checked = includeCs, onCheckedChange = { includeCs = it })
                 }
                 if (includeCs) {
                     OutlinedTextField(csSlots, { csSlots = it.filter(Char::isDigit) }, Modifier.fillMaxWidth(), label = { Text("Kuota slot CS") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+                    OutlinedTextField(csGroup, { csGroup = it }, Modifier.fillMaxWidth(), label = { Text("Link grup WhatsApp CS") }, singleLine = true)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Izinkan multi-slot CS", color = ModuleWhite, modifier = Modifier.weight(1f))
                         Switch(checked = csMulti, onCheckedChange = { csMulti = it })
                     }
                     if (csMulti) OutlinedTextField(csMaxPerTeam, { csMaxPerTeam = it.filter(Char::isDigit) }, Modifier.fillMaxWidth(), label = { Text("Maksimal slot per tim CS") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Izinkan pembayaran DP", color = ModuleWhite, modifier = Modifier.weight(1f))
-                    Switch(checked = allowDp, onCheckedChange = { allowDp = it })
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Tampilkan jumlah slot publik", color = ModuleWhite, modifier = Modifier.weight(1f))
-                    Switch(checked = showSlotCounts, onCheckedChange = { showSlotCounts = it })
+                Row(verticalAlignment = Alignment.CenterVertically) { Text("Izinkan pembayaran DP", color = ModuleWhite, modifier = Modifier.weight(1f)); Switch(checked = allowDp, onCheckedChange = { allowDp = it }) }
+                Row(verticalAlignment = Alignment.CenterVertically) { Text("Tampilkan jumlah slot publik", color = ModuleWhite, modifier = Modifier.weight(1f)); Switch(checked = showSlotCounts, onCheckedChange = { showSlotCounts = it }) }
+                if (editingId != null) {
+                    Text("Status event: $selectedEventStatus", color = ModuleMuted, fontSize = 11.sp)
                 }
                 Button(
-                    enabled = !creating && title.length >= 3 && date.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) &&
-                        (fee.toLongOrNull() ?: 0L) > 0 && (brSlots.toIntOrNull() ?: 0) > 0 &&
+                    enabled = !saving && !uploadBusy && title.length >= 3 && date.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) &&
+                        (fee.toLongOrNull() ?: 0L) > 0 && (brEnabled || includeCs) &&
+                        (!brEnabled || (brSlots.toIntOrNull() ?: 0) > 0) &&
                         (!includeCs || ((csSlots.toIntOrNull() ?: 0) > 0 && (!csMulti || ((csMaxPerTeam.toIntOrNull() ?: 0) in 1..(csSlots.toIntOrNull() ?: 0))))),
                     onClick = {
-                        creating = true
-                        val modes = JSONArray().put(JSONObject().put("mode", "BR").put("maxSlots", brSlots.toInt()).put("allowMultiSlot", false).put("maxSlotsPerTeam", 1))
-                        if (includeCs) modes.put(JSONObject().put("mode", "CS").put("maxSlots", csSlots.toInt()).put("allowMultiSlot", csMulti).put("maxSlotsPerTeam", if (csMulti) csMaxPerTeam.toInt() else 1))
-                        val body = JSONObject().put("title", title).put("eventDate", date).put("location", location)
-                            .put("registrationFee", fee.toLong()).put("modes", modes).put("allowDp", allowDp).put("showSlotCounts", showSlotCounts)
+                        saving = true
+                        val modes = JSONArray()
+                        if (brEnabled) modes.put(JSONObject().put("mode", "BR").put("maxSlots", brSlots.toInt()).put("allowMultiSlot", false).put("maxSlotsPerTeam", 1).put("whatsappGroupUrl", brGroup.trim()))
+                        if (includeCs) modes.put(JSONObject().put("mode", "CS").put("maxSlots", csSlots.toInt()).put("allowMultiSlot", csMulti).put("maxSlotsPerTeam", if (csMulti) csMaxPerTeam.toInt() else 1).put("whatsappGroupUrl", csGroup.trim()))
+                        val body = JSONObject().put("title", title.trim()).put("description", description.trim()).put("eventDate", date.trim())
+                            .put("location", location.trim()).put("registrationFee", fee.toLong()).put("posterUrl", posterUrl)
+                            .put("modes", modes).put("allowDp", allowDp).put("showSlotCounts", showSlotCounts)
+                        if (editingId != null) body.put("id", editingId)
                         scope.launch {
-                            val result = runCatching { withContext(Dispatchers.IO) { ManagementApi.post(session.accessToken, "/api/owner/offline/events", body) } }
-                            creating = false
-                            if (result.isSuccess) { title = ""; date = ""; location = "" }
-                            onChanged(result.fold({ "Turnamen offline berhasil dibuat sebagai draft." }, { it.message ?: "Gagal membuat turnamen." }))
+                            val result = runCatching { withContext(Dispatchers.IO) {
+                                if (editingId == null) ManagementApi.post(session.accessToken, "/api/owner/offline/events", body)
+                                else ManagementApi.patch(session.accessToken, "/api/owner/offline/events", body)
+                            } }
+                            saving = false
+                            if (result.isSuccess) clearForm()
+                            onChanged(result.fold({ if (editingId == null) "Turnamen berhasil dibuat." else "Perubahan turnamen berhasil disimpan." }, { it.message ?: "Gagal menyimpan turnamen." }))
                         }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = ModulePurple)
-                ) { Text(if (creating) "Membuat…" else "Buat turnamen") }
+                    }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = ModulePurple)
+                ) { Text(if (saving) "Menyimpan…" else if (editingId == null) "Buat turnamen" else "Simpan perubahan") }
             }
         }
-
-        item {
-            Text("Pendaftaran offline (${(registrationsData.optJSONArray("registrations") ?: JSONArray()).length()})", color = ModuleWhite, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-        }
+        item { Text("Pendaftaran offline (${(registrationsData.optJSONArray("registrations") ?: JSONArray()).length()})", color = ModuleWhite, fontWeight = FontWeight.Bold, fontSize = 15.sp) }
         items((registrationsData.optJSONArray("registrations") ?: JSONArray()).length()) { index ->
             val row = (registrationsData.optJSONArray("registrations") ?: JSONArray()).optJSONObject(index) ?: JSONObject()
             val payment = row.optJSONObject("payment") ?: JSONObject()
@@ -601,9 +655,7 @@ private fun OfflineContent(session: StaffSession, data: JSONObject, onChanged: (
                 Text("Pembayaran: ${payment.optString("status", "belum ada")} • Sisa: Rp ${row.optString("remainingAmount")}", color = ModuleBlue, fontSize = 10.sp)
             }
         }
-        item {
-            Text("Pembayaran offline (${(paymentsData.optJSONArray("payments") ?: JSONArray()).length()})", color = ModuleWhite, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-        }
+        item { Text("Pembayaran offline (${(paymentsData.optJSONArray("payments") ?: JSONArray()).length()})", color = ModuleWhite, fontWeight = FontWeight.Bold, fontSize = 15.sp) }
         items((paymentsData.optJSONArray("payments") ?: JSONArray()).length()) { index ->
             val row = (paymentsData.optJSONArray("payments") ?: JSONArray()).optJSONObject(index) ?: JSONObject()
             Column(Modifier.fillMaxWidth().background(ModulePanel, RoundedCornerShape(12.dp)).padding(12.dp)) {
