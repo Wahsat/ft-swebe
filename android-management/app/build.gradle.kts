@@ -12,8 +12,9 @@ android {
         applicationId = "site.swebe.management"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        // GitHub Actions run numbers keep each distributed build upgradeable.
+        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+        versionName = "1.0.$versionCode"
     }
 
     buildFeatures { compose = true }
