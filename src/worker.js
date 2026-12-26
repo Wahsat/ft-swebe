@@ -28,6 +28,13 @@ async function createOfflineSettlementInvoice({base,key,gatewayKey,orderId,payme
 }
 
 export default {
+  async scheduled(controller, env, ctx) {
+    if (!env.SUPABASE_URL || !env.SUPABASE_SECRET_KEY) return;
+    ctx.waitUntil(
+      syncExpiredOfflinePayments(env.SUPABASE_URL, env.SUPABASE_SECRET_KEY)
+        .catch(error => console.error("Gagal menyinkronkan invoice Tour Offline kedaluwarsa:", error))
+    );
+  },
   async fetch(request, env) {
     const url = new URL(request.url);
 
@@ -242,9 +249,9 @@ export default {
         const headers={apikey:key,authorization:"Bearer "+key,"content-type":"application/json"};
         const q=new URL("/rest/v1/offline_payments",base);
         q.searchParams.set("select","id,order_id,expires_at,status");
-        q.searchParams.set("status","in.(pending,expired)");
+        q.searchParams.set("status","eq.pending");
         q.searchParams.set("expires_at","lte."+new Date().toISOString());
-        q.searchParams.set("limit","500");
+        q.searchParams.set("limit","10");
         const response=await fetch(q,{headers,signal:AbortSignal.timeout(10000)});
         if(!response.ok)throw new Error("Gagal memeriksa invoice Tour Offline yang kedaluwarsa.");
         const rows=await response.json();
@@ -283,7 +290,6 @@ export default {
       if (url.pathname === "/api/public/offline/events" && request.method === "GET") {
         try {
           const base=env.SUPABASE_URL,key=env.SUPABASE_SECRET_KEY;if(!base||!key)return json({ok:false,error:"Server belum dikonfigurasi."},503);
-          await syncExpiredOfflinePayments(base,key);
           const h={apikey:key,authorization:"Bearer "+key,"content-type":"application/json"};
           const makeEventUrl=(withVisibility)=>{const u=new URL("/rest/v1/offline_events",base);u.searchParams.set("select",withVisibility?"id,title,description,poster_url,event_date,location,registration_fee,status,allow_dp,show_slot_counts,is_homepage_visible,is_archived":"id,title,description,poster_url,event_date,location,registration_fee,status,allow_dp,show_slot_counts");u.searchParams.set("status","eq.open");u.searchParams.set("event_date","gte."+new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Jakarta",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date()));if(withVisibility){u.searchParams.set("is_homepage_visible","eq.true");u.searchParams.set("is_archived","eq.false");}u.searchParams.set("order","event_date.asc");return u;};
           let er=await fetch(makeEventUrl(true),{headers:h});let supportsVisibility=true;
@@ -551,7 +557,6 @@ export default {
       }
 
       if (url.pathname === "/api/guest/history" && request.method === "POST") {
-          await syncExpiredOfflinePayments(env.SUPABASE_URL,env.SUPABASE_SECRET_KEY);
         try {
           const base=env.SUPABASE_URL,key=env.SUPABASE_SECRET_KEY,body=await request.json();
           const code=String(body.accessCode||"").trim().toUpperCase();
@@ -615,7 +620,6 @@ export default {
       }
 
       if (url.pathname === "/api/member/history" && request.method === "GET") {
-          await syncExpiredOfflinePayments(env.SUPABASE_URL,env.SUPABASE_SECRET_KEY);
         try {
           const base=env.SUPABASE_URL,key=env.SUPABASE_SECRET_KEY,auth=request.headers.get("authorization")||"";
           if(!base||!key||!auth.startsWith("Bearer "))return json({ok:false,error:"Silakan masuk sebagai Member."},401);
@@ -970,7 +974,6 @@ export default {
             return json({ok:true,url:publicUrl,path:key},201);
           }
           if (url.pathname === "/api/owner/offline/events" && request.method === "GET") {
-            await syncExpiredOfflinePayments(ctx.supabaseUrl,ctx.secretKey);
             const q=new URL("/rest/v1/offline_events",ctx.supabaseUrl);
             q.searchParams.set("select","*"); q.searchParams.set("order","created_at.desc"); q.searchParams.set("limit","100");
             const r=await fetch(q,{headers,signal:AbortSignal.timeout(10000)});
@@ -1047,7 +1050,6 @@ export default {
             return json({ok:true});
           }
           if (url.pathname === "/api/owner/offline/registrations" && request.method === "GET") {
-             await syncExpiredOfflinePayments(ctx.supabaseUrl,ctx.secretKey);
             const q=new URL("/rest/v1/offline_registrations",ctx.supabaseUrl);q.searchParams.set("select","*");q.searchParams.set("order","created_at.desc");q.searchParams.set("limit","500");
             if(url.searchParams.get("eventId"))q.searchParams.set("event_id","eq."+url.searchParams.get("eventId"));
             if(url.searchParams.get("mode"))q.searchParams.set("event_mode_id","eq."+url.searchParams.get("mode"));
@@ -1062,7 +1064,6 @@ export default {
             return json({ok:true,registrations:rows.map(x=>{const ledger=installmentMap[x.order_id]||[],paidAmount=ledger.filter(i=>i.status==="paid").reduce((s,i)=>s+Number(i.amount||0),0),orderRows=rows.filter(z=>z.order_id===x.order_id),totalAmount=orderRows.reduce((s,z)=>s+Number(z.fee_amount||0),0);return {...x,mode:modeMap[x.event_mode_id]||"—",payment:payMap[x.order_id]||null,installments:ledger,paidAmount,totalAmount,remainingAmount:Math.max(0,totalAmount-paidAmount),paymentLabel:paidAmount>0&&paidAmount<totalAmount?"DP · BELUM LUNAS":paidAmount>=totalAmount&&totalAmount>0?"LUNAS":String(payMap[x.order_id]?.status||"belum bayar").toUpperCase()};})});
           }
           if (url.pathname === "/api/owner/offline/payments" && request.method === "GET") {
-             await syncExpiredOfflinePayments(ctx.supabaseUrl,ctx.secretKey);
             const q=new URL("/rest/v1/offline_payments",ctx.supabaseUrl);q.searchParams.set("select","*");q.searchParams.set("order","created_at.desc");q.searchParams.set("limit","500");
             if(url.searchParams.get("eventId"))q.searchParams.set("event_id","eq."+url.searchParams.get("eventId"));
             const r=await fetch(q,{headers,signal:AbortSignal.timeout(10000)});if(!r.ok)return json({ok:false,error:"Gagal memuat pembayaran offline: "+(await r.text()).slice(0,400)},502);
